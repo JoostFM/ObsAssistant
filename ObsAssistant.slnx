@@ -1,0 +1,15 @@
+<Solution>
+  <Folder Name="/Core/">
+    <Project Path="src\ObsAssistant.Core\ObsAssistant.Core.csproj" />
+  </Folder>
+  <Folder Name="/Persistence/">
+    <Project Path="src\ObsAssistant.Persistence\ObsAssistant.Persistence.csproj" />
+  </Folder>
+  <Folder Name="/UI/">
+    <Project Path="src\ObsAssistant.WinForms\ObsAssistant.WinForms.csproj" />
+  </Folder>
+  <Folder Name="/Tests/">
+    <Project Path="Tests\ObsAssistant.IntegrationTests\ObsAssistant.IntegrationTests.csproj" />
+    <Project Path="Tests\ObsAssistant.Core.Tests\ObsAssistant.Core.Tests.csproj" />
+  </Folder>
+</Solution>
