@@ -1,0 +1,1 @@
+Use Xunit and NSubstitute for unit testing. Use FluentAssertions for assertions.
