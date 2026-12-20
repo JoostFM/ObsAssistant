@@ -1,7 +1,7 @@
 # Architecture
 
 ## Goal
-Build a small, maintainable .NET ObsAssistantlication with reusable ObsAssistantlication logic. The first user interface is Windows Forms. A CLI or HTTP API may be added later without rewriting the core logic.
+Build a small, maintainable .NET ObsAssistant application with reusable logic. The first user interface is Windows Forms. A CLI or HTTP API may be added later without rewriting the core logic.
 
 ## Technology
 - Target framework: .NET 10 (`net10.0`) for libraries and tests; Windows Forms uses `net10.0-windows`.
@@ -9,7 +9,7 @@ Build a small, maintainable .NET ObsAssistantlication with reusable ObsAssistant
 
 ## Projects
 Under './Src':
-- `ObsAssistant.Core` (class library): ObsAssistantlication logic, domain models, services, and interfaces for external dependencies. No dependency on WinForms, CLI, API, or storage implementations.
+- `ObsAssistant.Core` (class library): ObsAssistant logic, domain models, services, and interfaces for external dependencies. No dependency on WinForms, CLI, API, or storage implementations.
 - `ObsAssistant.Persistence` (class library): JSON file storage implementations and repositories. References `ObsAssistant.Core`.
 - `ObsAssistant.WinForms` (Windows Forms): initial UI, user interaction, and composition root. References `ObsAssistant.Core` and `ObsAssistant.Persistence` for startup wiring.
 Under './Tests':
@@ -30,7 +30,7 @@ Optional future entry points:
 8. Make core behavior independently testable.
 9. Use async file I/O where ObsAssistantropriate; handle missing files, invalid JSON, and I/O failures explicitly.
 10. Avoid concurrent writes corrupting files; use safe write/replace strategies for persisted data.
-11. Keep storage paths configurable and separate from ObsAssistantlication binaries.
+11. Keep storage paths configurable and separate from ObsAssistant binaries.
 
 ## Dependencies
 - `ObsAssistant.Core` -> no other solution projects, allow internals visible to tests.
@@ -52,4 +52,26 @@ Optional future entry points:
 - Additional projects/layers unless complexity justifies them.
 
 ## Implementation instructions
-Start with the Windows Forms ObsAssistantlication, core library, JSON persistence library, and core unit tests. Keep the solution buildable and tests passing after each implementation phase. Refer to `docs/requirements.md` for expected behavior.
+Start with the Windows Forms ObsAssistant, core library, JSON persistence library, and core unit tests. Keep the solution buildable and tests passing after each implementation phase. Refer to `docs/requirements.md` for expected behavior.
+
+- Ask before resolving open questions; do not silently invent JSON schemas, file formats, defaults, or behavior for unspecified requirements.
+
+## Build and test commands
+
+After the solution and projects are scaffolded, use the repository-root commands below:
+
+```powershell
+dotnet build Src/ObsAssistant.slnx
+dotnet test Tests/ObsAssistant.Core.Tests/ObsAssistant.Core.Tests.csproj
+```
+
+Use the smallest relevant test command while implementing a focused change, and run the full core test project before completing an implementation phase. After changes, keep the solution buildable and all core tests passing.
+
+## Unit test conventions
+
+- Use xUnit for test classes and facts/theories, NSubstitute for interface substitutes and mock dependencies, and FluentAssertions for assertions.
+- Place unit tests in `Tests/ObsAssistant.Core.Tests` and organize them to match the production namespaces and features.
+- Test core behavior independently of Windows Forms, JSON persistence, Serilog, network sockets, and the OBS implementation.
+- Use clear Arrange/Act/Assert sections. Prefer descriptive test names that state the scenario and expected result.
+- Arrange substitutes explicitly, verify only interactions that are part of the behavior under test, and avoid asserting implementation details unnecessarily.
+- Include cancellation and failure behavior in tests where an interface or service operation exposes it.

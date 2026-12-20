@@ -2,6 +2,7 @@
 # Automating OBS Studio Using C-sharp
 
 ## Details
+* This is reference material for automating OBS Studio using C# and the OBS WebSocket API. It provides code snippets, explanations, and examples for connecting to OBS Studio, sending commands, and handling events programmatically.
 * Written by: Stanko Milosev 
 * Category: C# 
 * Published: 15 February 2026 
