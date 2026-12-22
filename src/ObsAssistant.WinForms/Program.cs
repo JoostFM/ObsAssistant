@@ -3,7 +3,8 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using ObsAssistant.Core;
-using ObsAssistant.WinForms;
+using ObsAssistant.Core.Models;
+using ObsAssistant.Core.Services;
 using Serilog;
 
 namespace ObsAssistant.WinForms;
@@ -71,10 +72,7 @@ static class Program
                 {
                     services.AddSingleton(TimeProvider.System);
                     services.AddObsAssistantCore(context.Configuration);
-                    //services.AddOptions<ApplicationList>()
-                    //    .BindConfiguration("ApplicationList")
-                    //    .Validate(options => options.Applications is not null, "The 'ApplicationList:Applications' configuration section is required.")
-                    //    .ValidateOnStart();
+                    services.ConfigureOptions();
                     services.AddTransient<Form1>();
                 });
 
@@ -103,5 +101,32 @@ static class Program
 
             logging.AddSerilog(serilogLogger, dispose: true);
         };
+    }
+    private static void ConfigureOptions(this IServiceCollection services)
+    {
+        // Bind the configuration sections to the options objects
+        services.AddOptions<AppConfiguration>()
+            .BindConfiguration("AppConfiguration")
+            .Validate(options => !string.IsNullOrWhiteSpace(options.SourceDirectory),
+                "The 'AppConfiguration:SourceDirectory' setting is required.")
+            .Validate(options => !string.IsNullOrWhiteSpace(options.OutputDirectory),
+                "The 'AppConfiguration:OutputDirectory' setting is required.")
+            .ValidateOnStart();
+
+        services.AddOptions<ObsConfig>()
+            .BindConfiguration("AppConfiguration:Obs")
+            .Validate(options => !string.IsNullOrWhiteSpace(options.Host),
+                "The 'AppConfiguration:Obs:Host' setting is required.")
+            .Validate(options => options.Port is > 0 and <= 65535,
+                "The 'AppConfiguration:Obs:Port' setting must be between 1 and 65535.")
+            .ValidateOnStart();
+
+        services.AddOptions<MicrophoneConfig>()
+            .BindConfiguration("AppConfiguration:Microphone")
+            .Validate(options => !string.IsNullOrWhiteSpace(options.ListenerAddress),
+                "The 'AppConfiguration:Microphone:ListenerAddress' setting is required.")
+            .Validate(options => options.ListenerPort is > 0 and <= 65535,
+                "The 'AppConfiguration:Microphone:ListenerPort' setting must be between 1 and 65535.")
+            .ValidateOnStart();
     }
 }

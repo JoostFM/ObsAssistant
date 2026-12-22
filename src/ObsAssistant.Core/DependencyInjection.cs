@@ -1,5 +1,6 @@
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using ObsAssistant.Core.Models;
 using ObsAssistant.Core.Services;
 
 namespace ObsAssistant.Core;

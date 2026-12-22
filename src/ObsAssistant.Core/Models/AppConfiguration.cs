@@ -1,24 +1,27 @@
 namespace ObsAssistant.Core.Models;
 
-public record AppConfiguration(
-    string SourceDirectory,
-    string OutputDirectory,
-    ObsConfig Obs,
-    MicrophoneConfig Microphone
-);
+public class AppConfiguration
+{
+    public string SourceDirectory { get; set; } = string.Empty;
+    public string OutputDirectory { get; set; } = string.Empty;
+    public ObsConfig Obs { get; set; } = new();
+    public MicrophoneConfig Microphone { get; set; } = new();
+}
 
-public record ObsConfig(
-    string Host,
-    int Port,
-    string DefaultScene,
-    Dictionary<string, string> SceneMappings,
-    string NowPlayingVisibleScene,
-    string NowPlayingHiddenScene
-);
+public class ObsConfig
+{
+    public string Host { get; set; } = string.Empty;
+    public int Port { get; set; }
+    public string DefaultScene { get; set; } = string.Empty;
+    public Dictionary<string, string> SceneMappings { get; set; } = new();
+    public string NowPlayingVisibleScene { get; set; } = string.Empty;
+    public string NowPlayingHiddenScene { get; set; } = string.Empty;
+}
 
-public record MicrophoneConfig(
-    bool EventEnabled,
-    string ListenerAddress,
-    int ListenerPort,
-    int EventSuppressionMs
-);
+public class MicrophoneConfig
+{
+    public bool EventEnabled { get; set; }
+    public string ListenerAddress { get; set; } = string.Empty;
+    public int ListenerPort { get; set; }
+    public int EventSuppressionMs { get; set; }
+}

@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Microsoft.Extensions.Options;
 using ObsAssistant.Core.Models;
 using ObsAssistant.Persistence.Models;
 
@@ -11,8 +12,9 @@ public class JsonRepository : IRepository
     private readonly string _showPath;
     private readonly JsonSerializerOptions _options;
 
-    public JsonRepository(AppConfiguration initialConfig)
+    public JsonRepository(IOptions<AppConfiguration> options)
     {
+        var initialConfig = options.Value;
         _configPath = Path.Combine(initialConfig.OutputDirectory, "settings.json");
         _trackPath = Path.Combine(initialConfig.OutputDirectory, "nowplaying.json");
         _showPath = Path.Combine(initialConfig.OutputDirectory, "show.json");

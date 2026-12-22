@@ -49,7 +49,9 @@ internal static class Program
                 services.AddSingleton<ILoggerAsync>(sp => sp.GetRequiredService<FileAndTextBoxLogger>());
 
                 // Form via DI
-                services.AddSingleton<Form1>();
+                services.AddSingleton(sp => new Form1(
+                    sp.GetRequiredService<Microsoft.Extensions.Options.IOptions<ObsOptions>>(),
+                    sp.GetRequiredService<FileAndTextBoxLogger>()));
             })
             .Build();
 

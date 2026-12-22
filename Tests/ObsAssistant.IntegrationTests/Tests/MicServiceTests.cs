@@ -4,95 +4,98 @@ using ObsAssistant.Core.Services;
 using System.Net;
 using System.Net.Sockets;
 using System.Text;
-using Xunit;
 
-namespace ObsAssistant.IntegrationTests.Tests
+namespace ObsAssistant.IntegrationTests.Tests;
+
+public class MicServiceTests
 {
-    public class MicServiceTests
+    private readonly IObsService _obsService;
+    private readonly AppConfiguration _config;
+    private readonly int _listenerPort;
+
+    public MicServiceTests()
     {
-        private readonly IObsService _obsService;
-        private readonly AppConfiguration _config;
-        private readonly int _listenerPort;
-
-        public MicServiceTests()
-        {
-            _obsService = Substitute.For<IObsService>();
-            _listenerPort = GetAvailableUdpPort();
-            _config = new AppConfiguration(
-                SourceDirectory: string.Empty,
-                OutputDirectory: string.Empty,
-                Obs: new ObsConfig(
-                    Host: "127.0.0.1",
-                    Port: 4455,
-                    DefaultScene: "MicOffScene",
-                    SceneMappings: new Dictionary<string, string>
-                    {
-                        { "LED1", "MicOnScene" }
-                    },
-                    NowPlayingVisibleScene: "NowPlaying",
-                    NowPlayingHiddenScene: "Default"),
-                Microphone: new MicrophoneConfig(
-                    EventEnabled: true,
-                    ListenerAddress: "127.0.0.1",
-                    ListenerPort: _listenerPort,
-                    EventSuppressionMs: 2000));
-        }
-
-        [Fact]
-        public async Task MicService_ShouldSwitchScene_OnFirstMicrophoneEvent()
-        {
-            var service = new MicService(_obsService, _config);
-            await service.StartAsync();
-
-            try
+        _obsService = Substitute.For<IObsService>();
+        _listenerPort = GetAvailableUdpPort();
+        _config = new AppConfiguration{
+            SourceDirectory = string.Empty,
+            OutputDirectory =  string.Empty,
+            Obs = new ObsConfig
             {
-                await Task.Delay(100);
-                await SendUdpPacket("127.0.0.1", _listenerPort, "LED1_ON");
-                await Task.Delay(100);
-
-                _obsService.Received(1).SwitchSceneAsync("MicOnScene");
-            }
-            finally
+                Host = "127.0.0.1",
+                Port = 4455,
+                DefaultScene = "MicOffScene",
+                SceneMappings = new Dictionary<string, string>
+                {
+                    { "LED1", "MicOnScene" }
+                },
+                NowPlayingVisibleScene = "NowPlaying",
+                NowPlayingHiddenScene = "Default"
+            },
+            Microphone = new MicrophoneConfig
             {
-                await service.StopAsync();
+                EventEnabled = true,
+                ListenerAddress = "127.0.0.1",
+                ListenerPort = _listenerPort,
+                EventSuppressionMs = 2000
             }
-        }
+        };
+    }
 
-        [Fact]
-        public async Task MicService_ShouldSuppressFlapping_DuringSuppressionWindow()
+    [Fact]
+    public async Task MicService_ShouldSwitchScene_OnFirstMicrophoneEvent()
+    {
+        var service = new MicService(_obsService, _config);
+        await service.StartAsync();
+
+        try
         {
-            var service = new MicService(_obsService, _config);
-            await service.StartAsync();
+            await Task.Delay(100);
+            await SendUdpPacket("127.0.0.1", _listenerPort, "LED1_ON");
+            await Task.Delay(100);
 
-            try
-            {
-                await Task.Delay(100);
-                await SendUdpPacket("127.0.0.1", _listenerPort, "LED1_ON");
-                await Task.Delay(100);
-                await SendUdpPacket("127.0.0.1", _listenerPort, "LED1_OFF");
-                await Task.Delay(500);
-                await SendUdpPacket("127.0.0.1", _listenerPort, "LED1_ON");
-                await Task.Delay(2100);
-
-                _obsService.Received(1).SwitchSceneAsync("MicOnScene");
-            }
-            finally
-            {
-                await service.StopAsync();
-            }
+            _obsService.Received(1).SwitchSceneAsync("MicOnScene");
         }
-
-        private static int GetAvailableUdpPort()
+        finally
         {
-            using var client = new UdpClient(0);
-            return ((IPEndPoint)client.Client.LocalEndPoint!).Port;
+            await service.StopAsync();
         }
+    }
 
-        private async Task SendUdpPacket(string ip, int port, string message)
+    [Fact]
+    public async Task MicService_ShouldSuppressFlapping_DuringSuppressionWindow()
+    {
+        var service = new MicService(_obsService, _config);
+        await service.StartAsync();
+
+        try
         {
-            using var client = new UdpClient();
-            byte[] data = Encoding.ASCII.GetBytes(message);
-            await client.SendAsync(data, data.Length, ip, port);
+            await Task.Delay(100);
+            await SendUdpPacket("127.0.0.1", _listenerPort, "LED1_ON");
+            await Task.Delay(100);
+            await SendUdpPacket("127.0.0.1", _listenerPort, "LED1_OFF");
+            await Task.Delay(500);
+            await SendUdpPacket("127.0.0.1", _listenerPort, "LED1_ON");
+            await Task.Delay(2100);
+
+            _obsService.Received(1).SwitchSceneAsync("MicOnScene");
         }
+        finally
+        {
+            await service.StopAsync();
+        }
+    }
+
+    private static int GetAvailableUdpPort()
+    {
+        using var client = new UdpClient(0);
+        return ((IPEndPoint)client.Client.LocalEndPoint!).Port;
+    }
+
+    private async Task SendUdpPacket(string ip, int port, string message)
+    {
+        using var client = new UdpClient();
+        byte[] data = Encoding.ASCII.GetBytes(message);
+        await client.SendAsync(data, data.Length, ip, port);
     }
 }
