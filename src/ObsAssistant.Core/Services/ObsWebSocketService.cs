@@ -123,7 +123,7 @@ public class ObsWebSocketService : IObsService
 
     public async Task<IEnumerable<SceneInfo>> GetAvailableScenesAsync()
     {
-        var result = await SendRequestAsync("GetAvailableScenes", null);
+        var result = await SendRequestAsync("GetSceneList", null);
         if (result.IsSuccess && result.Data is JsonElement data)
         {
             var scenes = new List<SceneInfo>();
@@ -142,7 +142,7 @@ public class ObsWebSocketService : IObsService
 
     public async Task<bool> SwitchSceneAsync(string sceneName)
     {
-        var result = await SendRequestAsync("SetCurrentProgramScene", new { scene = sceneName });
+        var result = await SendRequestAsync("SetCurrentProgramScene", new { sceneName });
         return result.IsSuccess;
     }
 
