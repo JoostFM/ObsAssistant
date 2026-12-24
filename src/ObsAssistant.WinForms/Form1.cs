@@ -3,6 +3,8 @@ using ObsAssistant.Core.Models;
 using ObsAssistant.Core.Services;
 using ObsAssistant.Persistence;
 using ObsAssistant.Persistence.Models;
+using System.Windows.Forms;
+using System.Drawing;
 
 namespace ObsAssistant.WinForms;
 
@@ -17,6 +19,7 @@ public partial class Form1 : Form
     public Form1()
     {
         InitializeComponent();
+        this.Load += Form1_Load;
     }
 
     public Form1(IOptions<AppConfiguration> options, IObsService obsService, IRepository repository, IMicService micService) : this()
@@ -26,20 +29,61 @@ public partial class Form1 : Form
         _obsService = obsService;
         _repository = repository;
         _micService = micService;
-        
     }
 
-    private void Form1_Load(object sender, EventArgs e)
+    private async void Form1_Load(object sender, EventArgs e)
     {
         // Load configuration and initialize UI
-        // For now, just clear the panel
         contentPanel.Controls.Clear();
+
+        if (_obsService != null)
+        {
+            try
+            {
+                // Start the connection and wait for it to complete or fail
+                bool connected = await _obsService.ConnectAsync();
+                if (!connected)
+                {
+                    MessageBox.Show("Failed to connect to OBS WebSocket.");
+                    return;
+                }
+
+                await LoadScenes();
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show($"Error connecting to OBS: {ex.Message}");
+            }
+        }
+    }
+
+    private async Task LoadScenes()
+    {
+        if (_obsService == null) return;
+
+        cmbScenes.Items.Clear();
+        var scenes = await _obsService.GetAvailableScenesAsync();
+        foreach (var scene in scenes)
+        {
+            cmbScenes.Items.Add(scene.Name);
+        }
+        if (cmbScenes.Items.Count > 0)
+        {
+            cmbScenes.SelectedIndex = -1;
+        }
+    }
+
+    private void ObsStatusTimer_Tick(object? sender, EventArgs e)
+    {
+        if (_obsService != null)
+        {
+            lblObsStatus.Text = _obsService.IsConnected ? "● Connected" : "○ Disconnected";
+            lblObsStatus.ForeColor = _obsService.IsConnected ? Color.LimeGreen : Color.Red;
+        }
     }
 
     private void btnAddContent_Click(object sender, EventArgs e)
     {
-        // Simple UI logic: for now, we'll assume a simple toggle or just hardcode for testing
-        // You could add a ComboBox to choose between "Track" and "Show"
         var item = new ContentItem { Id = Guid.NewGuid().ToString(), Title = "New Item", Type = "Track" };
         _contentItems.Add(item);
 
@@ -64,12 +108,20 @@ public partial class Form1 : Form
         MessageBox.Show("Saved content items to repository.");
     }
 
-    private async void btnTriggerScene_Click(object sender, EventArgs e)
+    private async void btnSwitchScene_Click(object sender, EventArgs e)
     {
-        // Test triggering a scene change via the OBS service
-        var obsService = _obsService ?? throw new InvalidOperationException("The form runtime services are not configured.");
-        await obsService.RequestScene("Scene1");
-        MessageBox.Show("Requested Scene1 change");
+        if (_obsService == null) return;
+
+        if (cmbScenes.SelectedItem != null)
+        {
+            string sceneName = cmbScenes.SelectedItem.ToString();
+            await _obsService.RequestScene(sceneName);
+            MessageBox.Show($"Requested scene: {sceneName}");
+        }
+        else
+        {
+            MessageBox.Show("Please select a scene from the list.");
+        }
     }
 
     private void btnClearList_Click(object sender, EventArgs e)

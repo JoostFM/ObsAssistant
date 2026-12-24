@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using ObsAssistant.Core.Models;
 using System.Collections.Concurrent;
@@ -12,16 +13,23 @@ public class ObsWebSocketService : IObsService
 {
     private readonly string _host;
     private readonly int _port;
+    private readonly string _password;
+    private readonly ILogger<ObsWebSocketService> _logger;
     private ClientWebSocket? _ws;
     private bool _isConnected;
     private readonly ConcurrentDictionary<string, TaskCompletionSource<JsonElement>> _pending = new();
     private readonly SemaphoreSlim _sendLock = new(1, 1);
     private readonly SemaphoreSlim _connectLock = new(1, 1);
 
-    public ObsWebSocketService(IOptions<ObsConfig> options)
+    public ObsWebSocketService(IOptions<ObsConfig> options, ILogger<ObsWebSocketService> logger)
     {
+        ArgumentNullException.ThrowIfNull(options);
+        ArgumentNullException.ThrowIfNull(logger);
+
         _host = options.Value.Host;
         _port = options.Value.Port;
+        _password = options.Value.Password;
+        _logger = logger;
     }
 
     public bool IsConnected => _isConnected;
@@ -39,6 +47,7 @@ public class ObsWebSocketService : IObsService
 
             await DisposeSocketAsync();
 
+            _logger.LogInformation("Connecting to OBS WebSocket at {Host}:{Port}", _host, _port);
             _ws = new ClientWebSocket();
             _ws.Options.AddSubProtocol("obswebsocket.json");
 
@@ -58,7 +67,8 @@ public class ObsWebSocketService : IObsService
             {
                 var challenge = authObj.GetProperty("challenge").GetString()!;
                 var salt = authObj.GetProperty("salt").GetString()!;
-                auth = CreateObsAuthString(null, salt, challenge); // Password is null
+                auth = CreateObsAuthString(_password, salt, challenge);
+
             }
 
             // Identify (op=1)
@@ -69,7 +79,7 @@ public class ObsWebSocketService : IObsService
                 {
                     rpcVersion,
                     authentication = auth,
-                    eventSubscriptions = new string[] { }
+                    eventSubscriptions = 13u
                 }
             };
             await SendJsonAsync(_ws, identify, CancellationToken.None);
@@ -79,13 +89,15 @@ public class ObsWebSocketService : IObsService
                 throw new Exception("OBS Identify failed (expected op=2).");
 
             _isConnected = true;
+            _logger.LogInformation("Connected to OBS WebSocket at {Host}:{Port}", _host, _port);
 
             _ = Task.Run(() => ReceiveLoopAsync(_ws!, CancellationToken.None));
 
             return true;
         }
-        catch (Exception)
+        catch (Exception ex)
         {
+            _logger.LogError(ex, "Failed to connect to OBS WebSocket at {Host}:{Port}", _host, _port);
             _isConnected = false;
             await DisposeSocketAsync();
             return false;
@@ -300,8 +312,8 @@ public class ObsWebSocketService : IObsService
         _ws = null;
     }
 
-    public Task RequestScene(string v)
+    public async Task RequestScene(string v)
     {
-        throw new NotImplementedException();
+        await SwitchSceneAsync(v);
     }
 }

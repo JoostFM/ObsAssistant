@@ -10,6 +10,7 @@
 		<ApplicationHighDpiMode>SystemAware</ApplicationHighDpiMode>
 		<ForceDesignerDpiUnaware>true</ForceDesignerDpiUnaware>
 		<Copyright>$([System.DateTime]::Now.ToString('yyyy')), BtL-Jamm</Copyright>
+		<UserSecretsId>52a8472c-4be8-44d4-ba38-c22babee99fb</UserSecretsId>
 	</PropertyGroup>
 
 	<ItemGroup>

@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Options;
 using NSubstitute;
 using ObsAssistant.Core.Models;
 using ObsAssistant.Core.Services;
@@ -45,16 +46,16 @@ public class MicServiceTests
     [Fact]
     public async Task MicService_ShouldSwitchScene_OnFirstMicrophoneEvent()
     {
-        var service = new MicService(_obsService, _config);
+        var service = new MicService(_obsService, Options.Create(_config));
         await service.StartAsync();
 
         try
         {
-            await Task.Delay(100);
+            await Task.Delay(100, TestContext.Current.CancellationToken);
             await SendUdpPacket("127.0.0.1", _listenerPort, "LED1_ON");
-            await Task.Delay(100);
+            await Task.Delay(100, TestContext.Current.CancellationToken);
 
-            _obsService.Received(1).SwitchSceneAsync("MicOnScene");
+            await _obsService.Received(1).SwitchSceneAsync("MicOnScene");
         }
         finally
         {
@@ -65,20 +66,20 @@ public class MicServiceTests
     [Fact]
     public async Task MicService_ShouldSuppressFlapping_DuringSuppressionWindow()
     {
-        var service = new MicService(_obsService, _config);
+        var service = new MicService(_obsService, Options.Create(_config));
         await service.StartAsync();
 
         try
         {
-            await Task.Delay(100);
+            await Task.Delay(100, TestContext.Current.CancellationToken);
             await SendUdpPacket("127.0.0.1", _listenerPort, "LED1_ON");
-            await Task.Delay(100);
+            await Task.Delay(100, TestContext.Current.CancellationToken);
             await SendUdpPacket("127.0.0.1", _listenerPort, "LED1_OFF");
-            await Task.Delay(500);
+            await Task.Delay(500, TestContext.Current.CancellationToken);
             await SendUdpPacket("127.0.0.1", _listenerPort, "LED1_ON");
-            await Task.Delay(2100);
+            await Task.Delay(2100, TestContext.Current.CancellationToken);
 
-            _obsService.Received(1).SwitchSceneAsync("MicOnScene");
+            await _obsService.Received(1).SwitchSceneAsync("MicOnScene");
         }
         finally
         {

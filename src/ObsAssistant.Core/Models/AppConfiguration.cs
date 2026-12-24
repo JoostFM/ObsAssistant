@@ -12,10 +12,11 @@ public class ObsConfig
 {
     public string Host { get; set; } = string.Empty;
     public int Port { get; set; }
-    public string DefaultScene { get; set; } = string.Empty;
+    public string Password { get; set; } = string.Empty;
     public Dictionary<string, string> SceneMappings { get; set; } = new();
     public string NowPlayingVisibleScene { get; set; } = string.Empty;
     public string NowPlayingHiddenScene { get; set; } = string.Empty;
+    public string? DefaultScene { get; set; } = string.Empty;
 }
 
 public class MicrophoneConfig

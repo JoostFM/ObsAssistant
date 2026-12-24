@@ -5,6 +5,7 @@ using Microsoft.Extensions.Logging;
 using ObsAssistant.Core;
 using ObsAssistant.Core.Models;
 using ObsAssistant.Core.Services;
+using ObsAssistant.Persistence;
 using Serilog;
 
 namespace ObsAssistant.WinForms;
@@ -44,7 +45,6 @@ static class Program
 
         try
         {
-            host.Start();
             Application.Run(host.Services.GetRequiredService<Form1>());
             log.LogInformation("ObsAssistant finished");
             host.StopAsync().GetAwaiter().GetResult();
@@ -64,6 +64,7 @@ static class Program
                 {
                     configuration.SetBasePath(AppContext.BaseDirectory);
                     configuration.AddJsonFile("appsettings.json", optional: false);
+                    configuration.AddUserSecrets(typeof(Program).Assembly, optional: true);
                 })
                 // logging
                 .ConfigureLogging(AddSerilog())
@@ -72,6 +73,7 @@ static class Program
                 {
                     services.AddSingleton(TimeProvider.System);
                     services.AddObsAssistantCore(context.Configuration);
+                    services.AddSingleton<IRepository, JsonRepository>();
                     services.ConfigureOptions();
                     services.AddTransient<Form1>();
                 });

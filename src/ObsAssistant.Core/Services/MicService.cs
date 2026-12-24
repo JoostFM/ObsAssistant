@@ -4,6 +4,7 @@ using System.Net.Sockets;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
+using Microsoft.Extensions.Options;
 using ObsAssistant.Core.Models;
 using ObsAssistant.Core.Services;
 
@@ -20,8 +21,12 @@ namespace ObsAssistant.Core.Services
         public bool IsMicOn => _isMicOn;
         public int SuppressionMs => _microphone.EventSuppressionMs;
 
-        public MicService(IObsService obsService, AppConfiguration config)
+        public MicService(IObsService obsService, IOptions<AppConfiguration> options)
         {
+            ArgumentNullException.ThrowIfNull(obsService);
+            ArgumentNullException.ThrowIfNull(options);
+
+            var config = options.Value;
             _obsService = obsService;
             _microphone = config.Microphone;
             _defaultScene = config.Obs.DefaultScene;
