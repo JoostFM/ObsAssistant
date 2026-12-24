@@ -111,7 +111,7 @@ namespace ObsAssistant.Core.Services
             // If the time since last application is greater than suppression duration.
             if ((now - lastApplied).TotalMilliseconds > _microphone.EventSuppressionMs)
             {
-                if (currentlyOn != (currentOnAtLastApplication()))
+                if (currentlyOn != currentOnAtLastApplication())
                 {
                     ApplySceneChange(currentlyOn, id);
                 }
@@ -122,6 +122,7 @@ namespace ObsAssistant.Core.Services
                 // REQ-MIC-004: Only update state, do not issue command.
                 // REQ-MIC-005: Update latest observed state (already done above).
             }
+
         }
 
         private bool currentOnAtLastApplication()

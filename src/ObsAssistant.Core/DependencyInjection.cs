@@ -12,6 +12,8 @@ public static class DependencyInjection
         // Register services
         services.AddSingleton<IObsService, ObsWebSocketService>();
         services.AddSingleton<IMicService, MicService>();
+        services.AddSingleton<IPublicationService, PublicationService>(sp =>
+            new PublicationService(AppDomain.CurrentDomain.BaseDirectory));
 
         return services;
     }
