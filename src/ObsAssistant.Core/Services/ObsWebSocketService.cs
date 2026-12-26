@@ -9,17 +9,20 @@ using System.Text.Json;
 
 namespace ObsAssistant.Core.Services;
 
-public class ObsWebSocketService : IObsService
+public class ObsWebSocketService : IObsService, IAsyncDisposable
 {
+    private static readonly TimeSpan RequestTimeout = TimeSpan.FromSeconds(15);
+    private static readonly TimeSpan CloseTimeout = TimeSpan.FromSeconds(3);
     private readonly string _host;
     private readonly int _port;
     private readonly string _password;
     private readonly ILogger<ObsWebSocketService> _logger;
-    private ClientWebSocket? _ws;
-    private bool _isConnected;
-    private readonly ConcurrentDictionary<string, TaskCompletionSource<JsonElement>> _pending = new();
-    private readonly SemaphoreSlim _sendLock = new(1, 1);
     private readonly SemaphoreSlim _connectLock = new(1, 1);
+    private readonly object _disposeSync = new();
+    private Connection? _connection;
+    private Task? _lastReceiveLoopTask;
+    private Task? _disposeTask;
+    private int _disposed;
 
     public ObsWebSocketService(IOptions<ObsConfig> options, ILogger<ObsWebSocketService> logger)
     {
@@ -32,75 +35,85 @@ public class ObsWebSocketService : IObsService
         _logger = logger;
     }
 
-    public bool IsConnected => _isConnected;
+    public bool IsConnected
+    {
+        get
+        {
+            var connection = Volatile.Read(ref _connection);
+            return connection is { IsConnected: true } && connection.Socket.State == WebSocketState.Open;
+        }
+    }
 
     public async Task<bool> ConnectAsync()
     {
-        if (_isConnected && _ws != null && _ws.State == WebSocketState.Open)
-            return true;
-
+        ThrowIfDisposed();
         await _connectLock.WaitAsync();
         try
         {
-            if (_isConnected && _ws != null && _ws.State == WebSocketState.Open)
-                return true;
-
-            await DisposeSocketAsync();
-
-            _logger.LogInformation("Connecting to OBS WebSocket at {Host}:{Port}", _host, _port);
-            _ws = new ClientWebSocket();
-            _ws.Options.AddSubProtocol("obswebsocket.json");
-
-            var uri = new Uri($"ws://{_host}:{_port}");
-            await _ws.ConnectAsync(uri, CancellationToken.None);
-
-            // Hello (op=0)
-            var hello = await ReceiveJsonAsync(_ws, CancellationToken.None);
-            if (hello.GetProperty("op").GetInt32() != 0)
-                throw new Exception("Expected OBS Hello (op=0).");
-
-            var helloD = hello.GetProperty("d");
-            int rpcVersion = helloD.GetProperty("rpcVersion").GetInt32();
-
-            string? auth = null;
-            if (helloD.TryGetProperty("authentication", out var authObj))
+            ThrowIfDisposed();
+            var current = Volatile.Read(ref _connection);
+            if (current is { IsConnected: true } && current.Socket.State == WebSocketState.Open)
             {
-                var challenge = authObj.GetProperty("challenge").GetString()!;
-                var salt = authObj.GetProperty("salt").GetString()!;
-                auth = CreateObsAuthString(_password, salt, challenge);
-
+                return true;
             }
 
-            // Identify (op=1)
-            var identify = new
+            await DisconnectCurrentConnectionAsync();
+
+            using var timeoutCts = new CancellationTokenSource(CloseTimeout);
+            var socket = new ClientWebSocket();
+            socket.Options.AddSubProtocol("obswebsocket.json");
+
+            try
             {
-                op = 1,
-                d = new
+                _logger.LogInformation("Connecting to OBS WebSocket at {Host}:{Port}", _host, _port);
+                await socket.ConnectAsync(new Uri($"ws://{_host}:{_port}"), timeoutCts.Token);
+
+                var hello = await ReceiveJsonAsync(socket, timeoutCts.Token);
+                if (hello.GetProperty("op").GetInt32() != 0)
                 {
-                    rpcVersion,
-                    authentication = auth,
-                    eventSubscriptions = 13u
+                    throw new InvalidDataException("Expected OBS Hello (op=0).");
                 }
-            };
-            await SendJsonAsync(_ws, identify, CancellationToken.None);
 
-            var identified = await ReceiveJsonAsync(_ws, CancellationToken.None);
-            if (identified.GetProperty("op").GetInt32() != 2)
-                throw new Exception("OBS Identify failed (expected op=2).");
+                var helloData = hello.GetProperty("d");
+                var rpcVersion = helloData.GetProperty("rpcVersion").GetInt32();
+                string? authentication = null;
+                if (helloData.TryGetProperty("authentication", out var authData))
+                {
+                    var challenge = authData.GetProperty("challenge").GetString()
+                        ?? throw new InvalidDataException("OBS Hello did not include an authentication challenge.");
+                    var salt = authData.GetProperty("salt").GetString()
+                        ?? throw new InvalidDataException("OBS Hello did not include an authentication salt.");
+                    authentication = CreateObsAuthString(_password, salt, challenge);
+                }
 
-            _isConnected = true;
-            _logger.LogInformation("Connected to OBS WebSocket at {Host}:{Port}", _host, _port);
+                var identify = new
+                {
+                    op = 1,
+                    d = new { rpcVersion, authentication, eventSubscriptions = 13u }
+                };
+                await SendJsonAsync(socket, identify, timeoutCts.Token);
 
-            _ = Task.Run(() => ReceiveLoopAsync(_ws!, CancellationToken.None));
+                var identified = await ReceiveJsonAsync(socket, timeoutCts.Token);
+                if (identified.GetProperty("op").GetInt32() != 2)
+                {
+                    throw new InvalidDataException("OBS Identify failed; expected op=2.");
+                }
 
-            return true;
-        }
-        catch (Exception ex)
-        {
-            _logger.LogError(ex, "Failed to connect to OBS WebSocket at {Host}:{Port}", _host, _port);
-            _isConnected = false;
-            await DisposeSocketAsync();
-            return false;
+                var connection = new Connection(socket);
+                connection.IsConnected = true;
+                Volatile.Write(ref _connection, connection);
+                connection.ReceiveLoopTask = Task.Run(() => ReceiveLoopAsync(connection));
+                Volatile.Write(ref _lastReceiveLoopTask, connection.ReceiveLoopTask);
+                _logger.LogInformation("Connected to OBS WebSocket at {Host}:{Port}", _host, _port);
+                return true;
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Failed to connect to OBS WebSocket at {Host}:{Port}", _host, _port);
+                socket.Abort();
+                socket.Dispose();
+                return false;
+            }
         }
         finally
         {
@@ -110,15 +123,17 @@ public class ObsWebSocketService : IObsService
 
     public async Task DisconnectAsync()
     {
-        if (_ws == null) return;
-
-        if (_ws.State == WebSocketState.Open)
+        ThrowIfDisposed();
+        await _connectLock.WaitAsync();
+        try
         {
-            await _ws.CloseAsync(WebSocketCloseStatus.NormalClosure, "Closing", CancellationToken.None);
+            ThrowIfDisposed();
+            await DisconnectCurrentConnectionAsync();
         }
-
-        _isConnected = false;
-        await DisposeSocketAsync();
+        finally
+        {
+            _connectLock.Release();
+        }
     }
 
     public async Task<IEnumerable<SceneInfo>> GetAvailableScenesAsync()
@@ -126,17 +141,27 @@ public class ObsWebSocketService : IObsService
         var result = await SendRequestAsync("GetSceneList", null);
         if (result.IsSuccess && result.Data is JsonElement data)
         {
-            var scenes = new List<SceneInfo>();
-            foreach (var scene in data.GetProperty("scenes").EnumerateArray())
+            try
             {
-                var name = scene.GetProperty("sceneName").GetString() ?? string.Empty;
-                var id = scene.TryGetProperty("sceneIndex", out var index)
-                    ? index.GetInt32().ToString(System.Globalization.CultureInfo.InvariantCulture)
-                    : name;
-                scenes.Add(new SceneInfo(name, id));
+                var scenes = new List<SceneInfo>();
+                foreach (var scene in data.GetProperty("scenes").EnumerateArray())
+                {
+                    var name = scene.GetProperty("sceneName").GetString()
+                        ?? throw new InvalidDataException("OBS scene entry did not contain a name.");
+                    var id = scene.TryGetProperty("sceneIndex", out var index)
+                        ? index.GetInt32().ToString(System.Globalization.CultureInfo.InvariantCulture)
+                        : name;
+                    scenes.Add(new SceneInfo(name, id));
+                }
+
+                return scenes;
             }
-            return scenes;
+            catch (Exception ex) when (ex is JsonException or InvalidDataException or InvalidOperationException or KeyNotFoundException)
+            {
+                _logger.LogError(ex, "OBS returned a malformed scene list");
+            }
         }
+
         return Enumerable.Empty<SceneInfo>();
     }
 
@@ -151,24 +176,39 @@ public class ObsWebSocketService : IObsService
         var result = await SendRequestAsync("GetCurrentProgramScene", null);
         if (result.IsSuccess && result.Data is JsonElement data)
         {
-            return data.GetProperty("currentProgramSceneName").GetString() ?? "Unknown";
+            try
+            {
+                return data.GetProperty("currentProgramSceneName").GetString()
+                    ?? throw new InvalidDataException("OBS response did not contain the current scene name.");
+            }
+            catch (Exception ex) when (ex is JsonException or InvalidDataException or InvalidOperationException or KeyNotFoundException)
+            {
+                _logger.LogError(ex, "OBS returned a malformed current-scene response");
+            }
         }
+
         return "Unknown";
     }
 
     private async Task<(bool IsSuccess, JsonElement? Data)> SendRequestAsync(string requestType, object? requestData)
     {
         if (!await ConnectAsync())
+        {
             return (false, null);
+        }
 
-        var ws = _ws;
-        if (ws is null || ws.State != WebSocketState.Open || !_isConnected)
+        var connection = Volatile.Read(ref _connection);
+        if (connection is null || !connection.TryBeginRequest())
+        {
             return (false, null);
+        }
 
         var requestId = Guid.NewGuid().ToString("N");
-        var tcs = new TaskCompletionSource<JsonElement>(TaskCreationOptions.RunContinuationsAsynchronously);
-        _pending[requestId] = tcs;
+        var completion = new TaskCompletionSource<JsonElement>(TaskCreationOptions.RunContinuationsAsynchronously);
+        connection.PendingRequests[requestId] = completion;
 
+        using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(connection.Cancellation.Token);
+        timeoutCts.CancelAfter(RequestTimeout);
         try
         {
             var payload = new
@@ -176,70 +216,142 @@ public class ObsWebSocketService : IObsService
                 op = 6,
                 d = new { requestType, requestId, requestData = requestData ?? new { } }
             };
+            await connection.SendJsonAsync(payload, timeoutCts.Token);
 
-            await _sendLock.WaitAsync();
-            try
-            {
-                await SendJsonAsync(ws, payload, CancellationToken.None);
-            }
-            finally
-            {
-                _sendLock.Release();
-            }
-
-            using var timeoutCts = new CancellationTokenSource();
-            timeoutCts.CancelAfter(TimeSpan.FromSeconds(15));
-
-            var msg = await tcs.Task.WaitAsync(timeoutCts.Token);
-            var d = msg.GetProperty("d");
-            var status = d.GetProperty("requestStatus");
+            var message = await completion.Task.WaitAsync(timeoutCts.Token);
+            var data = message.GetProperty("d");
+            var status = data.GetProperty("requestStatus");
             if (!status.GetProperty("result").GetBoolean())
             {
+                _logger.LogWarning("OBS rejected request {RequestType}: {Comment}", requestType,
+                    status.TryGetProperty("comment", out var comment) ? comment.GetString() : null);
                 return (false, null);
             }
 
-            return d.TryGetProperty("responseData", out var responseData)
-                ? (true, (JsonElement?)responseData)
-                : (true, (JsonElement?)d);
+            return data.TryGetProperty("responseData", out var responseData)
+                ? (true, responseData.Clone())
+                : (true, data.Clone());
         }
-        catch (Exception)
+        catch (OperationCanceledException ex) when (!connection.Cancellation.IsCancellationRequested)
         {
+            completion.TrySetCanceled(timeoutCts.Token);
+            _logger.LogWarning(ex, "OBS request {RequestType} timed out after {Timeout}", requestType, RequestTimeout);
+            return (false, null);
+        }
+        catch (OperationCanceledException ex)
+        {
+            completion.TrySetException(new WebSocketException("The OBS WebSocket connection ended while the request was pending.", ex));
+            _logger.LogWarning(ex, "OBS request {RequestType} was cancelled because the connection ended", requestType);
+            return (false, null);
+        }
+        catch (WebSocketException ex)
+        {
+            completion.TrySetException(ex);
+            _logger.LogWarning(ex, "OBS WebSocket failed while sending or awaiting {RequestType}", requestType);
+            return (false, null);
+        }
+        catch (ObjectDisposedException ex)
+        {
+            completion.TrySetException(ex);
+            _logger.LogWarning(ex, "OBS WebSocket was disposed while processing {RequestType}", requestType);
+            return (false, null);
+        }
+        catch (Exception ex) when (ex is JsonException or InvalidDataException or InvalidOperationException or KeyNotFoundException)
+        {
+            _logger.LogError(ex, "OBS returned a malformed response for {RequestType}", requestType);
             return (false, null);
         }
         finally
         {
-            _pending.TryRemove(requestId, out _);
+            connection.PendingRequests.TryRemove(requestId, out _);
+            if (completion.Task.IsFaulted)
+            {
+                _ = completion.Task.Exception;
+            }
+
+            timeoutCts.Dispose();
+            connection.EndRequest();
         }
     }
 
-    private async Task ReceiveLoopAsync(ClientWebSocket ws, CancellationToken ct)
+    private async Task ReceiveLoopAsync(Connection connection)
     {
+        Exception connectionLost = new WebSocketException("The OBS WebSocket connection ended.");
         try
         {
-            while (ws.State == WebSocketState.Open && !ct.IsCancellationRequested)
+            while (connection.Socket.State == WebSocketState.Open && !connection.Cancellation.IsCancellationRequested)
             {
-                var msg = await ReceiveJsonAsync(ws, ct);
-                var op = msg.GetProperty("op").GetInt32();
-
-                if (op == 7)
+                var message = await ReceiveJsonAsync(connection.Socket, connection.Cancellation.Token);
+                var operation = message.GetProperty("op").GetInt32();
+                if (operation != 7)
                 {
-                    var d = msg.GetProperty("d");
-                    var requestId = d.GetProperty("requestId").GetString();
-                    if (requestId != null && _pending.TryGetValue(requestId, out var tcs))
-                    {
-                        tcs.TrySetResult(msg);
-                    }
+                    continue;
+                }
+
+                var data = message.GetProperty("d");
+                var requestId = data.GetProperty("requestId").GetString();
+                if (string.IsNullOrEmpty(requestId))
+                {
+                    throw new InvalidDataException("OBS response did not contain a requestId.");
+                }
+
+                if (connection.PendingRequests.TryGetValue(requestId, out var completion))
+                {
+                    completion.TrySetResult(message);
+                }
+                else
+                {
+                    _logger.LogDebug("Ignoring OBS response for unknown request {RequestId}", requestId);
                 }
             }
         }
-        catch (Exception)
+        catch (OperationCanceledException) when (connection.Cancellation.IsCancellationRequested)
         {
-            _isConnected = false;
-            var pendingSnapshot = _pending.ToArray();
-            foreach (var kv in pendingSnapshot)
+            _logger.LogDebug("OBS WebSocket receive loop was cancelled");
+        }
+        catch (WebSocketException ex) when (connection.Cancellation.IsCancellationRequested)
+        {
+            connectionLost = ex;
+            _logger.LogDebug(ex, "OBS WebSocket receive loop ended during shutdown");
+        }
+        catch (WebSocketException ex) when (connection.Socket.State is WebSocketState.CloseReceived or WebSocketState.Closed)
+        {
+            connectionLost = ex;
+            _logger.LogInformation("OBS closed the WebSocket connection");
+        }
+        catch (WebSocketException ex)
+        {
+            connectionLost = ex;
+            _logger.LogWarning(ex, "OBS WebSocket receive loop ended unexpectedly");
+        }
+        catch (Exception ex) when (ex is JsonException or InvalidDataException or InvalidOperationException or KeyNotFoundException)
+        {
+            connectionLost = new InvalidDataException("OBS sent a malformed WebSocket message.", ex);
+            _logger.LogError(ex, "OBS WebSocket receive loop received malformed protocol data");
+        }
+        catch (Exception ex)
+        {
+            connectionLost = ex;
+            _logger.LogError(ex, "Unexpected failure in OBS WebSocket receive loop");
+        }
+        finally
+        {
+            connection.IsConnected = false;
+            FailPendingRequests(connection, connectionLost);
+            if (ReferenceEquals(Interlocked.CompareExchange(ref _connection, null, connection), connection))
             {
-                kv.Value.TrySetException(new Exception("Connection lost"));
-                _pending.TryRemove(kv.Key, out _);
+                await connection.DisposeOwnedResourcesAsync();
+            }
+        }
+    }
+
+    private static void FailPendingRequests(Connection connection, Exception reason)
+    {
+        foreach (var request in connection.PendingRequests.ToArray())
+        {
+            if (connection.PendingRequests.TryRemove(request.Key, out var completion))
+            {
+                completion.TrySetException(reason);
             }
         }
     }
@@ -265,7 +377,14 @@ public class ObsWebSocketService : IObsService
         {
             var result = await ws.ReceiveAsync(buffer, ct);
             if (result.MessageType == WebSocketMessageType.Close)
-                throw new Exception("OBS WebSocket closed");
+            {
+                throw new WebSocketException(WebSocketError.ConnectionClosedPrematurely, "OBS WebSocket closed the connection.");
+            }
+
+            if (result.MessageType != WebSocketMessageType.Text)
+            {
+                throw new InvalidDataException("OBS WebSocket sent a non-text message.");
+            }
 
             ms.Write(buffer, 0, result.Count);
             if (result.EndOfMessage) break;
@@ -278,7 +397,7 @@ public class ObsWebSocketService : IObsService
     private static string CreateObsAuthString(string? password, string salt, string challenge)
     {
         if (string.IsNullOrWhiteSpace(password))
-            throw new Exception("OBS requires authentication but password is empty.");
+            throw new InvalidOperationException("OBS requires authentication but no password is configured.");
 
         var sha = SHA256.HashData(Encoding.UTF8.GetBytes(password + salt));
         var base64Secret = Convert.ToBase64String(sha);
@@ -287,33 +406,191 @@ public class ObsWebSocketService : IObsService
         return Convert.ToBase64String(sha2);
     }
 
-    public async ValueTask DisposeAsync()
+    private async Task DisconnectCurrentConnectionAsync()
     {
-        await DisposeSocketAsync();
-        _sendLock.Dispose();
-        _connectLock.Dispose();
-    }
+        var connection = Interlocked.Exchange(ref _connection, null);
+        if (connection is null)
+        {
+            var previousReceiveLoop = Volatile.Read(ref _lastReceiveLoopTask);
+            if (previousReceiveLoop is not null)
+            {
+                await previousReceiveLoop;
+            }
 
-    private async Task DisposeSocketAsync()
-    {
-        if (_ws == null) return;
+            return;
+        }
 
-        _isConnected = false;
+        connection.IsConnected = false;
+        FailPendingRequests(connection, new WebSocketException("The OBS WebSocket connection was closed by the application."));
 
         try
         {
-            _ws.Abort();
-            if (_ws.State == WebSocketState.Open)
-                await _ws.CloseAsync(WebSocketCloseStatus.NormalClosure, "Closing", CancellationToken.None);
-        }
-        catch { }
+            if (connection.Socket.State == WebSocketState.Open)
+            {
+                using var closeCts = new CancellationTokenSource(CloseTimeout);
+                try
+                {
+                    await connection.Socket.CloseOutputAsync(WebSocketCloseStatus.NormalClosure, "Closing", closeCts.Token);
+                }
+                catch (OperationCanceledException ex)
+                {
+                    _logger.LogWarning(ex, "Timed out sending the OBS WebSocket close frame");
+                }
+                catch (Exception ex) when (ex is WebSocketException or ObjectDisposedException or InvalidOperationException)
+                {
+                    _logger.LogWarning(ex, "Failed to send the OBS WebSocket close frame");
+                }
+            }
 
-        _ws.Dispose();
-        _ws = null;
+            if (connection.ReceiveLoopTask is not null)
+            {
+                try
+                {
+                    await connection.ReceiveLoopTask.WaitAsync(CloseTimeout);
+                }
+                catch (TimeoutException ex)
+                {
+                    _logger.LogWarning(ex, "Timed out waiting for the OBS WebSocket receive loop to stop");
+                    connection.Cancellation.Cancel();
+                    connection.Socket.Abort();
+                    try
+                    {
+                        await connection.ReceiveLoopTask;
+                    }
+                    catch (Exception receiveException)
+                    {
+                        _logger.LogError(receiveException, "OBS WebSocket receive loop failed while being stopped");
+                    }
+                }
+                catch (Exception ex)
+                {
+                    _logger.LogError(ex, "OBS WebSocket receive loop failed during disconnect");
+                }
+            }
+        }
+        finally
+        {
+            await connection.DisposeOwnedResourcesAsync();
+        }
+
+        _logger.LogInformation("Disconnected from OBS WebSocket");
+    }
+
+    private void ThrowIfDisposed()
+    {
+        ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) != 0, this);
+    }
+
+    public ValueTask DisposeAsync()
+    {
+        lock (_disposeSync)
+        {
+            _disposeTask ??= DisposeCoreAsync();
+            return new ValueTask(_disposeTask);
+        }
+    }
+
+    private async Task DisposeCoreAsync()
+    {
+        Interlocked.Exchange(ref _disposed, 1);
+        await _connectLock.WaitAsync();
+        try
+        {
+            await DisconnectCurrentConnectionAsync();
+        }
+        finally
+        {
+            _connectLock.Release();
+            _connectLock.Dispose();
+        }
     }
 
     public async Task RequestScene(string v)
     {
         await SwitchSceneAsync(v);
+    }
+
+    private sealed class Connection(ClientWebSocket socket)
+    {
+        private readonly object _requestSync = new();
+        private TaskCompletionSource? _requestsDrained;
+        private int _activeRequests;
+        private bool _disposeRequested;
+        private int _resourcesDisposed;
+
+        public ClientWebSocket Socket { get; } = socket;
+        public CancellationTokenSource Cancellation { get; } = new();
+        public SemaphoreSlim SendLock { get; } = new(1, 1);
+        public ConcurrentDictionary<string, TaskCompletionSource<JsonElement>> PendingRequests { get; } = new();
+        public Task? ReceiveLoopTask { get; set; }
+        public volatile bool IsConnected;
+
+        public bool TryBeginRequest()
+        {
+            lock (_requestSync)
+            {
+                if (_disposeRequested)
+                {
+                    return false;
+                }
+
+                if (_activeRequests++ == 0)
+                {
+                    _requestsDrained = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+                }
+
+                return true;
+            }
+        }
+
+        public void EndRequest()
+        {
+            lock (_requestSync)
+            {
+                if (--_activeRequests == 0)
+                {
+                    _requestsDrained?.TrySetResult();
+                }
+            }
+        }
+
+        public async Task SendJsonAsync(object payload, CancellationToken cancellationToken)
+        {
+            await SendLock.WaitAsync(cancellationToken);
+            try
+            {
+                await ObsWebSocketService.SendJsonAsync(Socket, payload, cancellationToken);
+            }
+            finally
+            {
+                SendLock.Release();
+            }
+        }
+
+        public async Task DisposeOwnedResourcesAsync()
+        {
+            if (Interlocked.Exchange(ref _resourcesDisposed, 1) != 0)
+            {
+                return;
+            }
+
+            Task? requestsDrained;
+            lock (_requestSync)
+            {
+                _disposeRequested = true;
+                requestsDrained = _activeRequests == 0 ? null : _requestsDrained?.Task;
+            }
+
+            Cancellation.Cancel();
+            Socket.Abort();
+            if (requestsDrained is not null)
+            {
+                await requestsDrained;
+            }
+
+            Socket.Dispose();
+            SendLock.Dispose();
+            Cancellation.Dispose();
+        }
     }
 }

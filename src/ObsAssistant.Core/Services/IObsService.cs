@@ -9,7 +9,8 @@ namespace ObsAssistant.Core.Services
     public interface IObsService
     {
         /// <summary>
-        /// Establishes a connection to the OBS WebSocket server.
+        /// Establishes a connection to the OBS WebSocket server when one is not already open.
+        /// Requests retry connection establishment on demand; the service does not reconnect in the background.
         /// </summary>
         /// <returns>True if successful, false otherwise.</returns>
         Task<bool> ConnectAsync();

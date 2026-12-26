@@ -125,19 +125,23 @@ partial class Form1
         // 
         // lblObsStatus
         // 
-        lblObsStatus.AutoSize = true;
-        lblObsStatus.Location = new Point(14, 13);
+        lblObsStatus.BackColor = Color.Firebrick;
+        lblObsStatus.BorderStyle = BorderStyle.FixedSingle;
+        lblObsStatus.Font = new Font("Segoe UI", 12F, FontStyle.Bold);
+        lblObsStatus.ForeColor = Color.White;
+        lblObsStatus.Location = new Point(14, 12);
         lblObsStatus.Margin = new Padding(4, 0, 4, 0);
         lblObsStatus.Name = "lblObsStatus";
-        lblObsStatus.Size = new Size(92, 15);
+        lblObsStatus.Size = new Size(190, 44);
         lblObsStatus.TabIndex = 6;
-        lblObsStatus.Text = "○ Disconnected";
+        lblObsStatus.Text = "OBS DISCONNECTED";
+        lblObsStatus.TextAlign = ContentAlignment.MiddleCenter;
         // 
         // cmbScenes
         // 
         cmbScenes.DropDownStyle = ComboBoxStyle.DropDownList;
         cmbScenes.FormattingEnabled = true;
-        cmbScenes.Location = new Point(14, 44);
+        cmbScenes.Location = new Point(14, 66);
         cmbScenes.Margin = new Padding(4, 3, 4, 3);
         cmbScenes.Name = "cmbScenes";
         cmbScenes.Size = new Size(349, 23);
@@ -145,7 +149,7 @@ partial class Form1
         // 
         // btnSwitchScene
         // 
-        btnSwitchScene.Location = new Point(14, 78);
+        btnSwitchScene.Location = new Point(14, 100);
         btnSwitchScene.Margin = new Padding(4, 3, 4, 3);
         btnSwitchScene.Name = "btnSwitchScene";
         btnSwitchScene.Size = new Size(175, 33);
@@ -155,18 +159,21 @@ partial class Form1
         //
         // lblMicStatus
         //
-        lblMicStatus.AutoSize = true;
-        lblMicStatus.Location = new Point(220, 13);
+        lblMicStatus.BackColor = Color.Firebrick;
+        lblMicStatus.BorderStyle = BorderStyle.FixedSingle;
+        lblMicStatus.Font = new Font("Segoe UI", 12F, FontStyle.Bold);
+        lblMicStatus.ForeColor = Color.White;
+        lblMicStatus.Location = new Point(220, 12);
         lblMicStatus.Name = "lblMicStatus";
-        lblMicStatus.Size = new Size(74, 15);
+        lblMicStatus.Size = new Size(190, 44);
         lblMicStatus.TabIndex = 8;
-        lblMicStatus.Text = "● Mic OFF";
-        lblMicStatus.ForeColor = Color.Gray;
+        lblMicStatus.Text = "MIC OFF";
+        lblMicStatus.TextAlign = ContentAlignment.MiddleCenter;
         //
         // chkMicEvents
         //
         chkMicEvents.AutoSize = true;
-        chkMicEvents.Location = new Point(220, 44);
+        chkMicEvents.Location = new Point(220, 107);
         chkMicEvents.Name = "chkMicEvents";
         chkMicEvents.Size = new Size(173, 19);
         chkMicEvents.TabIndex = 9;

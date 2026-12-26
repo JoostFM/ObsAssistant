@@ -59,6 +59,8 @@ public partial class Form1 : Form
     {
         // Load configuration and initialize UI
         contentPanel.Controls.Clear();
+        UpdateStatusIndicators();
+        ObsStatusTimer.Start();
 
         if (_contentRepository != null)
         {
@@ -81,12 +83,9 @@ public partial class Form1 : Form
                     return;
                 }
 
-                lblObsStatus.Text = "● Connected";
-                lblObsStatus.ForeColor = Color.LimeGreen;
+                UpdateStatusIndicators();
 
                 await LoadScenes();
-
-                ObsStatusTimer.Start();
 
                 if (_micService is not null)
                 {
@@ -162,17 +161,15 @@ public partial class Form1 : Form
 
     private void UpdateStatusIndicators()
     {
-        if (_obsService is not null)
-        {
-            lblObsStatus.Text = _obsService.IsConnected ? "● Connected" : "○ Disconnected";
-            lblObsStatus.ForeColor = _obsService.IsConnected ? Color.LimeGreen : Color.Red;
-        }
+        var obsConnected = _obsService?.IsConnected == true;
+        lblObsStatus.Text = obsConnected ? "OBS CONNECTED" : "OBS DISCONNECTED";
+        lblObsStatus.BackColor = obsConnected ? Color.ForestGreen : Color.Firebrick;
+        lblObsStatus.ForeColor = Color.White;
 
-        if (_micService is not null)
-        {
-            lblMicStatus.Text = _micService.IsMicOn ? "● Mic ON" : "○ Mic OFF";
-            lblMicStatus.ForeColor = _micService.IsMicOn ? Color.LimeGreen : Color.Gray;
-        }
+        var microphoneOn = _micService?.IsMicOn == true;
+        lblMicStatus.Text = microphoneOn ? "MIC ON" : "MIC OFF";
+        lblMicStatus.BackColor = microphoneOn ? Color.ForestGreen : Color.Firebrick;
+        lblMicStatus.ForeColor = Color.White;
     }
 
     private async void chkMicEvents_CheckedChanged(object? sender, EventArgs e)
