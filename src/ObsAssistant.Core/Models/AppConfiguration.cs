@@ -4,8 +4,10 @@ public class AppConfiguration
 {
     public string SourceDirectory { get; set; } = string.Empty;
     public string OutputDirectory { get; set; } = string.Empty;
+    public string DefaultArtworkPath { get; set; } = string.Empty;
     public ObsConfig Obs { get; set; } = new();
     public MicrophoneConfig Microphone { get; set; } = new();
+
 }
 
 public class ObsConfig

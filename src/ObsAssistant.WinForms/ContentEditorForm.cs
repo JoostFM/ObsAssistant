@@ -120,6 +120,9 @@ public partial class ContentEditorForm : Form
             artistTxt.Visible = false;
             hostLbl.Visible = true;
             hostTxt.Visible = true;
+
+            artistTxt.Clear();
+            hostTxt.Clear();
         }
     }
 }

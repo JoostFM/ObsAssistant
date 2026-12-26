@@ -118,12 +118,24 @@ public partial class Form1 : Form
     private async Task AddContentItemToUI(ContentItem item)
     {
         var lbl = new Label { Text = $"{item.Type}: {item.Title}", AutoSize = true, Cursor = Cursors.Hand };
-        lbl.Click += (s, e) =>
+        lbl.Click += async (s, e) =>
         {
             _selectedContentItem = item;
             // Optional: highlight selection
             foreach (Control c in contentPanel.Controls) c.BackColor = Color.Empty;
             lbl.BackColor = Color.LightBlue;
+
+            if (_publicationService != null && _selectedContentItem != null)
+            {
+                try
+                {
+                    await _publicationService.PublishAsync(_selectedContentItem);
+                }
+                catch (Exception ex)
+                {
+                    MessageBox.Show($"Error during publication: {ex.Message}");
+                }
+            }
         };
         contentPanel.Controls.Add(lbl);
 

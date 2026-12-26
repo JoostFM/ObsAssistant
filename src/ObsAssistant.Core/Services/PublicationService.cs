@@ -15,6 +15,22 @@ public class PublicationService : IPublicationService
 
     public async Task PublishAsync(ContentItem item)
     {
+        if (!Directory.Exists(_outputDirectory))
+        {
+            Directory.CreateDirectory(_outputDirectory);
+        }
+
+        // Clear all potential output files first to ensure a clean state
+        string[] files = { "nowplaying.txt", "show.txt", "hosts.txt" };
+        foreach (var fileName in files)
+        {
+            string path = Path.Combine(_outputDirectory, fileName);
+            if (File.Exists(path))
+            {
+                File.Delete(path);
+            }
+        }
+
         switch (item.Type)
         {
             case "Track":
