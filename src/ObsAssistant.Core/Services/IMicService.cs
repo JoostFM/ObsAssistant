@@ -1,4 +1,3 @@
-using System;
 using System.Threading.Tasks;
 
 namespace ObsAssistant.Core.Services
@@ -24,5 +23,10 @@ namespace ObsAssistant.Core.Services
         /// Gets the duration of the suppression window in milliseconds.
         /// </summary>
         int SuppressionMs { get; }
+
+        /// <summary>
+        /// Enables or disables microphone-triggered OBS scene switching.
+        /// </summary>
+        Task SetEventEnabledAsync(bool enabled);
     }
 }

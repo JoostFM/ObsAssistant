@@ -4,6 +4,7 @@ using ObsAssistant.Core.Models;
 using ObsAssistant.Core.Services;
 using System.Net;
 using System.Net.Sockets;
+using Microsoft.Extensions.Logging;
 using System.Text;
 
 namespace ObsAssistant.IntegrationTests.Tests;
@@ -12,11 +13,14 @@ public class MicServiceTests
 {
     private readonly IObsService _obsService;
     private readonly AppConfiguration _config;
+    private readonly ILogger<MicService> _logger;
     private readonly int _listenerPort;
 
     public MicServiceTests()
     {
         _obsService = Substitute.For<IObsService>();
+        _obsService.SwitchSceneAsync(Arg.Any<string>()).Returns(true);
+        _logger = Substitute.For<ILogger<MicService>>();
         _listenerPort = GetAvailableUdpPort();
         _config = new AppConfiguration{
             SourceDirectory = string.Empty,
@@ -46,7 +50,7 @@ public class MicServiceTests
     [Fact]
     public async Task MicService_ShouldSwitchScene_OnFirstMicrophoneEvent()
     {
-        var service = new MicService(_obsService, Options.Create(_config));
+        var service = new MicService(_obsService, Options.Create(_config), _logger);
         await service.StartAsync();
 
         try
@@ -66,7 +70,7 @@ public class MicServiceTests
     [Fact]
     public async Task MicService_ShouldSuppressFlapping_DuringSuppressionWindow()
     {
-        var service = new MicService(_obsService, Options.Create(_config));
+        var service = new MicService(_obsService, Options.Create(_config), _logger);
         await service.StartAsync();
 
         try
@@ -85,6 +89,102 @@ public class MicServiceTests
         {
             await service.StopAsync();
         }
+    }
+
+    [Fact]
+    public async Task MicService_ShouldApplyLatestOffState_AtSuppressionExpiration()
+    {
+        _config.Microphone.EventSuppressionMs = 50;
+        var service = new MicService(_obsService, Options.Create(_config), _logger);
+
+        await service.ProcessMicEventAsync("LED1_ON");
+        await service.ProcessMicEventAsync("LED1_OFF");
+        await Task.Delay(100, TestContext.Current.CancellationToken);
+
+        await _obsService.Received(1).SwitchSceneAsync("MicOnScene");
+        await _obsService.Received(1).SwitchSceneAsync("MicOffScene");
+    }
+
+    [Fact]
+    public async Task MicService_ShouldNotSwitch_WhenLatestStateMatchesAppliedState()
+    {
+        _config.Microphone.EventSuppressionMs = 50;
+        var service = new MicService(_obsService, Options.Create(_config), _logger);
+
+        await service.ProcessMicEventAsync("LED1_ON");
+        await service.ProcessMicEventAsync("LED1_OFF");
+        await service.ProcessMicEventAsync("LED1_ON");
+        await Task.Delay(100, TestContext.Current.CancellationToken);
+
+        await _obsService.DidNotReceive().SwitchSceneAsync("MicOffScene");
+        await _obsService.Received(1).SwitchSceneAsync("MicOnScene");
+    }
+
+    [Fact]
+    public async Task MicService_ShouldNotExtendSuppression_WhenEventsArriveDuringWindow()
+    {
+        _config.Microphone.EventSuppressionMs = 100;
+        var service = new MicService(_obsService, Options.Create(_config), _logger);
+
+        await service.ProcessMicEventAsync("LED1_ON");
+        await Task.Delay(60, TestContext.Current.CancellationToken);
+        await service.ProcessMicEventAsync("LED1_OFF");
+        await Task.Delay(60, TestContext.Current.CancellationToken);
+
+        await _obsService.Received(1).SwitchSceneAsync("MicOffScene");
+    }
+
+    [Fact]
+    public async Task MicService_ShouldUpdatePhysicalStateWithoutSwitch_WhenDisabled()
+    {
+        var service = new MicService(_obsService, Options.Create(_config), _logger);
+        await service.SetEventEnabledAsync(false);
+
+        await service.ProcessMicEventAsync("LED1_ON");
+
+        Assert.True(service.IsMicOn);
+        await _obsService.DidNotReceive().SwitchSceneAsync(Arg.Any<string>());
+    }
+
+    [Fact]
+    public async Task MicService_ShouldIgnoreDuplicateAndMalformedMessages()
+    {
+        var service = new MicService(_obsService, Options.Create(_config), _logger);
+
+        await service.ProcessMicEventAsync("LED1_ON");
+        await service.ProcessMicEventAsync("LED1_ON");
+        await service.ProcessMicEventAsync("unknown");
+        await service.ProcessMicEventAsync(" LED1_ON");
+
+        await _obsService.Received(1).SwitchSceneAsync("MicOnScene");
+    }
+
+    [Fact]
+    public async Task MicService_ShouldApplyOnce_AtSuppressionBoundary()
+    {
+        _config.Microphone.EventSuppressionMs = 30;
+        var service = new MicService(_obsService, Options.Create(_config), _logger);
+
+        await service.ProcessMicEventAsync("LED1_ON");
+        await Task.Delay(30, TestContext.Current.CancellationToken);
+        await service.ProcessMicEventAsync("LED1_OFF");
+
+        await _obsService.Received(1).SwitchSceneAsync("MicOffScene");
+        await _obsService.Received(1).SwitchSceneAsync("MicOnScene");
+    }
+
+    [Fact]
+    public async Task MicService_ShouldApplyInitialOffThenLatestOn()
+    {
+        _config.Microphone.EventSuppressionMs = 50;
+        var service = new MicService(_obsService, Options.Create(_config), _logger);
+
+        await service.ProcessMicEventAsync("LED1_OFF");
+        await service.ProcessMicEventAsync("LED1_ON");
+        await Task.Delay(100, TestContext.Current.CancellationToken);
+
+        await _obsService.Received(1).SwitchSceneAsync("MicOffScene");
+        await _obsService.Received(1).SwitchSceneAsync("MicOnScene");
     }
 
     private static int GetAvailableUdpPort()

@@ -28,142 +28,146 @@ partial class Form1
     /// </summary>
     private void InitializeComponent()
     {
-        this.contentPanel = new System.Windows.Forms.FlowLayoutPanel();
-        this.btnAddContent = new System.Windows.Forms.Button();
-        this.btnSave = new System.Windows.Forms.Button();
-        this.lblTitle = new System.Windows.Forms.Label();
-        this.txtContent = new System.Windows.Forms.TextBox();
-        this.cmbType = new System.Windows.Forms.ComboBox();
-        this.groupBoxEditor = new System.Windows.Forms.GroupBox();
-        this.lblObsStatus = new System.Windows.Forms.Label();
-        this.cmbScenes = new System.Windows.Forms.ComboBox();
-        this.btnSwitchScene = new System.Windows.Forms.Button();
-        this.ObsStatusTimer = new System.Windows.Forms.Timer();
-        this.groupBoxEditor.SuspendLayout();
-        this.SuspendLayout();
-
-        //
+        components = new System.ComponentModel.Container();
+        contentPanel = new FlowLayoutPanel();
+        btnAddContent = new Button();
+        btnSave = new Button();
+        lblTitle = new Label();
+        txtContent = new TextBox();
+        cmbType = new ComboBox();
+        groupBoxEditor = new GroupBox();
+        lblObsStatus = new Label();
+        cmbScenes = new ComboBox();
+        btnSwitchScene = new Button();
+        ObsStatusTimer = new System.Windows.Forms.Timer(components);
+        groupBoxEditor.SuspendLayout();
+        SuspendLayout();
+        // 
         // contentPanel
-        //
-        this.contentPanel.Anchor = (System.Windows.Forms.AnchorStyles.Top | System.Windows.Forms.AnchorStyles.Left);
-        this.contentPanel.Location = new System.Drawing.Point(30, 500);
-        this.contentPanel.Name = "contentPanel";
-        this.contentPanel.Size = new System.Drawing.Size(740, 250);
-        this.contentPanel.TabIndex = 0;
-
-        //
+        // 
+        contentPanel.FlowDirection = FlowDirection.TopDown;
+        contentPanel.Location = new Point(35, 133);
+        contentPanel.Margin = new Padding(4, 3, 4, 3);
+        contentPanel.Name = "contentPanel";
+        contentPanel.Size = new Size(412, 701);
+        contentPanel.TabIndex = 0;
+        // 
         // btnAddContent
-        //
-        this.btnAddContent.Location = new System.Drawing.Point(30, 380);
-        this.btnAddContent.Name = "btnAddContent";
-        this.btnAddContent.Size = new System.Drawing.Size(150, 30);
-        this.btnAddContent.TabIndex = 1;
-        this.btnAddContent.Text = "Add Content";
-        this.btnAddContent.Click += new System.EventHandler(this.btnAddContent_Click);
-
-        //
+        // 
+        btnAddContent.Location = new Point(35, 422);
+        btnAddContent.Margin = new Padding(4, 3, 4, 3);
+        btnAddContent.Name = "btnAddContent";
+        btnAddContent.Size = new Size(175, 33);
+        btnAddContent.TabIndex = 1;
+        btnAddContent.Text = "Add Content";
+        btnAddContent.Click += btnAddContent_Click;
+        // 
         // btnSave
-        //
-        this.btnSave.Location = new System.Drawing.Point(190, 380);
-        this.btnSave.Name = "btnSave";
-        this.btnSave.Size = new System.Drawing.Size(100, 30);
-        this.btnSave.TabIndex = 2;
-        this.btnSave.Text = "Save";
-        
-        //
+        // 
+        btnSave.Location = new Point(222, 422);
+        btnSave.Margin = new Padding(4, 3, 4, 3);
+        btnSave.Name = "btnSave";
+        btnSave.Size = new Size(117, 33);
+        btnSave.TabIndex = 2;
+        btnSave.Text = "Save";
+        // 
         // lblTitle
-        //
-        this.lblTitle.AutoSize = true;
-        this.lblTitle.Location = new System.Drawing.Point(30, 380);
-        this.lblTitle.Name = "lblTitle";
-        this.lblTitle.Size = new System.Drawing.Size(40, 13);
-        this.lblTitle.Text = "Title:";
-
-        //
+        // 
+        lblTitle.AutoSize = true;
+        lblTitle.Location = new Point(35, 422);
+        lblTitle.Margin = new Padding(4, 0, 4, 0);
+        lblTitle.Name = "lblTitle";
+        lblTitle.Size = new Size(33, 15);
+        lblTitle.TabIndex = 0;
+        lblTitle.Text = "Title:";
+        // 
         // txtContent
-        //
-        this.txtContent.Location = new System.Drawing.Point(30, 420);
-        this.txtContent.Name = "txtContent";
-        this.txtContent.Size = new System.Drawing.Size(740, 20);
-        this.txtContent.TabIndex = 3;
-
-        //
+        // 
+        txtContent.Location = new Point(35, 467);
+        txtContent.Margin = new Padding(4, 3, 4, 3);
+        txtContent.Name = "txtContent";
+        txtContent.Size = new Size(863, 23);
+        txtContent.TabIndex = 3;
+        // 
         // cmbType
-        //
-        this.cmbType.DropDownStyle = System.Windows.Forms.ComboBoxStyle.DropDownList;
-        this.cmbType.FormattingEnabled = true;
-        this.cmbType.Location = new System.Drawing.Point(30, 450);
-        this.cmbType.Name = "cmbType";
-        this.cmbType.Size = new System.Drawing.Size(150, 20);
-        this.cmbType.TabIndex = 4;
-        this.cmbType.Text = "Type";
-
-        //
+        // 
+        cmbType.DropDownStyle = ComboBoxStyle.DropDownList;
+        cmbType.FormattingEnabled = true;
+        cmbType.Location = new Point(35, 500);
+        cmbType.Margin = new Padding(4, 3, 4, 3);
+        cmbType.Name = "cmbType";
+        cmbType.Size = new Size(174, 23);
+        cmbType.TabIndex = 4;
+        // 
         // groupBoxEditor
-        //
-        this.groupBoxEditor.Controls.Add(this.lblTitle);
-        this.groupBoxEditor.Controls.Add(this.txtContent);
-        this.groupBoxEditor.Controls.Add(this.cmbType);
-        this.groupBoxEditor.Controls.Add(this.btnAddContent);
-        this.groupBoxEditor.Controls.Add(this.btnSave);
-        this.groupBoxEditor.Location = new System.Drawing.Point(30, 120);
-        this.groupBoxEditor.Name = "groupBoxEditor";
-        this.groupBoxEditor.Size = new System.Drawing.Size(740, 350);
-        this.groupBoxEditor.TabIndex = 5;
-        this.groupBoxEditor.TabStop = false;
-        this.groupBoxEditor.Text = "Content Editor";
-
-        //
+        // 
+        groupBoxEditor.Controls.Add(lblTitle);
+        groupBoxEditor.Controls.Add(txtContent);
+        groupBoxEditor.Controls.Add(cmbType);
+        groupBoxEditor.Controls.Add(btnAddContent);
+        groupBoxEditor.Controls.Add(btnSave);
+        groupBoxEditor.Location = new Point(482, 133);
+        groupBoxEditor.Margin = new Padding(4, 3, 4, 3);
+        groupBoxEditor.Name = "groupBoxEditor";
+        groupBoxEditor.Padding = new Padding(4, 3, 4, 3);
+        groupBoxEditor.Size = new Size(416, 701);
+        groupBoxEditor.TabIndex = 5;
+        groupBoxEditor.TabStop = false;
+        groupBoxEditor.Text = "Content Editor";
+        // 
         // lblObsStatus
-        //
-        this.lblObsStatus.AutoSize = true;
-        this.lblObsStatus.Location = new System.Drawing.Point(12, 12);
-        this.lblObsStatus.Name = "lblObsStatus";
-        this.lblObsStatus.Size = new System.Drawing.Size(90, 13);
-        this.lblObsStatus.Text = "○ Disconnected";
-
-        //
+        // 
+        lblObsStatus.AutoSize = true;
+        lblObsStatus.Location = new Point(14, 13);
+        lblObsStatus.Margin = new Padding(4, 0, 4, 0);
+        lblObsStatus.Name = "lblObsStatus";
+        lblObsStatus.Size = new Size(92, 15);
+        lblObsStatus.TabIndex = 6;
+        lblObsStatus.Text = "○ Disconnected";
+        // 
         // cmbScenes
-        //
-        this.cmbScenes.DropDownStyle = System.Windows.Forms.ComboBoxStyle.DropDownList;
-        this.cmbScenes.FormattingEnabled = true;
-        this.cmbScenes.Location = new System.Drawing.Point(12, 40);
-        this.cmbScenes.Name = "cmbScenes";
-        this.cmbScenes.Size = new System.Drawing.Size(300, 20);
-        this.cmbScenes.TabIndex = 6;
-
-        //
+        // 
+        cmbScenes.DropDownStyle = ComboBoxStyle.DropDownList;
+        cmbScenes.FormattingEnabled = true;
+        cmbScenes.Location = new Point(14, 44);
+        cmbScenes.Margin = new Padding(4, 3, 4, 3);
+        cmbScenes.Name = "cmbScenes";
+        cmbScenes.Size = new Size(349, 23);
+        cmbScenes.TabIndex = 6;
+        // 
         // btnSwitchScene
-        //
-        this.btnSwitchScene.Location = new System.Drawing.Point(12, 70);
-        this.btnSwitchScene.Name = "btnSwitchScene";
-        this.btnSwitchScene.Size = new System.Drawing.Size(150, 30);
-        this.btnSwitchScene.TabIndex = 7;
-        this.btnSwitchScene.Text = "Switch Scene";
-        this.btnSwitchScene.Click += new System.EventHandler(this.btnSwitchScene_Click);
-
-        //
+        // 
+        btnSwitchScene.Location = new Point(14, 78);
+        btnSwitchScene.Margin = new Padding(4, 3, 4, 3);
+        btnSwitchScene.Name = "btnSwitchScene";
+        btnSwitchScene.Size = new Size(175, 33);
+        btnSwitchScene.TabIndex = 7;
+        btnSwitchScene.Text = "Switch Scene";
+        btnSwitchScene.Click += btnSwitchScene_Click;
+        // 
         // ObsStatusTimer
-        //
-        this.ObsStatusTimer.Enabled = true;
-        this.ObsStatusTimer.Interval = 1000;
-        this.ObsStatusTimer.Tick += new System.EventHandler(this.ObsStatusTimer_Tick);
-
-        //
+        // 
+        ObsStatusTimer.Enabled = true;
+        ObsStatusTimer.Interval = 1000;
+        ObsStatusTimer.Tick += ObsStatusTimer_Tick;
+        // 
         // Form1
-        //
-        this.AutoScaleDimensions = new System.Drawing.SizeF(6.0F, 13.5F);
-        this.AutoScaleMode = System.Windows.Forms.AutoScaleMode.Font;
-        this.ClientSize = new System.Drawing.Size(800, 800);
-        this.Controls.Add(this.groupBoxEditor);
-        this.Controls.Add(this.contentPanel);
-        this.Controls.Add(this.lblObsStatus);
-        this.Controls.Add(this.cmbScenes);
-        this.Controls.Add(this.btnSwitchScene);
-        this.Name = "Form1";
-        this.Text = "ObsAssistant";
-
-        this.ResumeLayout(false);
+        // 
+        AutoScaleDimensions = new SizeF(7F, 15F);
+        AutoScaleMode = AutoScaleMode.Font;
+        ClientSize = new Size(933, 889);
+        Controls.Add(groupBoxEditor);
+        Controls.Add(contentPanel);
+        Controls.Add(lblObsStatus);
+        Controls.Add(cmbScenes);
+        Controls.Add(btnSwitchScene);
+        Margin = new Padding(4, 3, 4, 3);
+        Name = "Form1";
+        Text = "ObsAssistant";
+        groupBoxEditor.ResumeLayout(false);
+        groupBoxEditor.PerformLayout();
+        ResumeLayout(false);
+        PerformLayout();
     }
 
     private System.Windows.Forms.FlowLayoutPanel contentPanel;

@@ -1,11 +1,7 @@
-using Microsoft.Extensions.Options;
+using Microsoft.Extensions.Logging;
 using ObsAssistant.Core.Models;
-using ObsAssistant.Core.Services;
 using ObsAssistant.Core.Repositories;
-using ObsAssistant.Persistence;
-using ObsAssistant.Persistence.Models;
-using System.Windows.Forms;
-using System.Drawing;
+using ObsAssistant.Core.Services;
 
 namespace ObsAssistant.WinForms;
 
@@ -15,8 +11,8 @@ public partial class Form1 : Form
     private readonly IMicService? _micService;
     private readonly IContentRepository? _contentRepository;
     private readonly IPublicationService? _publicationService;
-    private readonly AppConfiguration? _config;
     private readonly IObsService? _obsService;
+    private readonly ILogger<Form1> _logger;
     private Label lblLastPublished;
     private ContentItem? _selectedContentItem;
 
@@ -29,7 +25,7 @@ public partial class Form1 : Form
         lblLastPublished = new Label
         {
             Text = "Last Published: None",
-            Location = new System.Drawing.Point(12, 140),
+            Location = new Point(12, 140),
             AutoSize = true,
             ForeColor = System.Drawing.Color.Gray
         };
@@ -39,14 +35,14 @@ public partial class Form1 : Form
     }
 
 
-    public Form1(IOptions<AppConfiguration> options, IObsService obsService, IContentRepository contentRepository, IMicService micService, IPublicationService publicationService) : this()
+    public Form1(IObsService obsService, IContentRepository contentRepository, IMicService micService, IPublicationService publicationService, ILogger<Form1> logger) : this()
     {
         ArgumentNullException.ThrowIfNull(obsService);
-        _config = options?.Value ?? throw new ArgumentNullException(nameof(options));
+        _logger = logger;
         _obsService = obsService;
         _contentRepository = contentRepository;
         _micService = micService;
-        _publicationService = publicationService;
+        _publicationService = publicationService ?? throw new ArgumentNullException(nameof(publicationService));
     }
 
 
@@ -72,7 +68,7 @@ public partial class Form1 : Form
                 bool connected = await _obsService.ConnectAsync();
                 if (!connected)
                 {
-                    MessageBox.Show("Failed to connect to OBS WebSocket.");
+                    _logger.LogError("Failed to connect to OBS WebSocket.");
                     return;
                 }
 
@@ -90,7 +86,7 @@ public partial class Form1 : Form
             }
             catch (Exception ex)
             {
-                MessageBox.Show($"Error connecting to OBS: {ex.Message}");
+                _logger.LogError($"Error connecting to OBS: {ex.Message}");
             }
         }
 
@@ -133,7 +129,7 @@ public partial class Form1 : Form
 
     private async Task AddContentItemToUI(ContentItem item)
     {
-        var lbl = new Label { Text = $"{item.Type}: {item.Title}", AutoSize = true, Cursor = Cursors.Hand };
+        var lbl = new Label { Text = $"{item.Type}: {item.Title}", AutoSize = true, Cursor = Cursors.Hand, Margin = new Padding(0, 5, 0, 5) };
         lbl.Click += async (s, e) =>
         {
             _selectedContentItem = item;
@@ -141,7 +137,7 @@ public partial class Form1 : Form
             foreach (Control c in contentPanel.Controls) c.BackColor = Color.Empty;
             lbl.BackColor = Color.LightBlue;
 
-            if (_publicationService != null && _selectedContentItem != null)
+            if (_selectedContentItem != null)
             {
                 try
                 {
@@ -149,7 +145,7 @@ public partial class Form1 : Form
                 }
                 catch (Exception ex)
                 {
-                    MessageBox.Show($"Error during publication: {ex.Message}");
+                    _logger.LogError($"Error during publication: {ex.Message}");
                 }
             }
         };
@@ -158,7 +154,7 @@ public partial class Form1 : Form
         try
         {
             await _publicationService.PublishAsync(item);
-            MessageBox.Show($"Published {item.Type} successfully.");
+            _logger.LogInformation($"Published {item.Title} successfully.");
             if (lblLastPublished != null)
             {
                 lblLastPublished.Text = $"Last Published: {item.Title} ({item.Type})";
@@ -167,7 +163,7 @@ public partial class Form1 : Form
         }
         catch (Exception ex)
         {
-            MessageBox.Show($"Error during publication: {ex.Message}");
+            _logger.LogError($"Error during publication: {ex.Message}");
         }
     }
 
@@ -179,11 +175,11 @@ public partial class Form1 : Form
         {
             string sceneName = cmbScenes.SelectedItem.ToString();
             await _obsService.RequestScene(sceneName);
-            MessageBox.Show($"Requested scene: {sceneName}");
+            _logger.LogInformation($"Requested scene: {sceneName}");
         }
         else
         {
-            MessageBox.Show("Please select a scene from the list.");
+            _logger.LogWarning("Please select a scene from the list.");
         }
     }
 
@@ -191,7 +187,7 @@ public partial class Form1 : Form
     {
         if (_selectedContentItem == null)
         {
-            MessageBox.Show("Please select an item first.");
+            _logger.LogWarning("Please select an item first.");
             return;
         }
 
