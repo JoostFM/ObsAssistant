@@ -1,4 +1,5 @@
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
 using ObsAssistant.Core.Models;
 using ObsAssistant.Core.Repositories;
 using ObsAssistant.Core.Services;
@@ -13,6 +14,9 @@ public partial class Form1 : Form
     private readonly IPublicationService? _publicationService;
     private readonly IObsService? _obsService;
     private readonly ILogger<Form1> _logger;
+    private readonly AppConfiguration? _configuration;
+    private bool _sceneActionInProgress;
+    private bool _initializingMicControl;
     private Label lblLastPublished;
     private ContentItem? _selectedContentItem;
 
@@ -35,7 +39,7 @@ public partial class Form1 : Form
     }
 
 
-    public Form1(IObsService obsService, IContentRepository contentRepository, IMicService micService, IPublicationService publicationService, ILogger<Form1> logger) : this()
+    public Form1(IObsService obsService, IContentRepository contentRepository, IMicService micService, IPublicationService publicationService, ILogger<Form1> logger, IOptions<AppConfiguration> options) : this()
     {
         ArgumentNullException.ThrowIfNull(obsService);
         _logger = logger;
@@ -43,6 +47,8 @@ public partial class Form1 : Form
         _contentRepository = contentRepository;
         _micService = micService;
         _publicationService = publicationService ?? throw new ArgumentNullException(nameof(publicationService));
+        ArgumentNullException.ThrowIfNull(options);
+        _configuration = options.Value;
     }
 
 
@@ -79,14 +85,23 @@ public partial class Form1 : Form
 
                 ObsStatusTimer.Start();
 
-                if (_micService != null)
+                if (_micService is not null)
                 {
                     await _micService.StartAsync();
+                    _initializingMicControl = true;
+                    chkMicEvents.Checked = _configuration?.Microphone.EventEnabled == true;
+                    _initializingMicControl = false;
                 }
+                else
+                {
+                    chkMicEvents.Enabled = false;
+                }
+
+                LoadConfiguredBillboards();
             }
             catch (Exception ex)
             {
-                _logger.LogError($"Error connecting to OBS: {ex.Message}");
+                _logger.LogError(ex, "Error connecting to OBS");
             }
         }
 
@@ -101,8 +116,30 @@ public partial class Form1 : Form
         var scenes = await _obsService.GetAvailableScenesAsync();
         foreach (var scene in scenes)
         {
-            cmbScenes.Items.Add(scene.Name);
+            if (!cmbScenes.Items.Contains(scene.Name))
+            {
+                cmbScenes.Items.Add(scene.Name);
+            }
         }
+
+        if (_configuration is not null)
+        {
+            var configuredScenes = new[]
+            {
+                _configuration.Obs.DefaultScene,
+                _configuration.Obs.NowPlayingVisibleScene,
+                _configuration.Obs.NowPlayingHiddenScene
+            }.Concat(_configuration.Obs.SceneMappings.Values);
+
+            foreach (var sceneName in configuredScenes)
+            {
+                if (!string.IsNullOrWhiteSpace(sceneName) && !cmbScenes.Items.Contains(sceneName))
+                {
+                    cmbScenes.Items.Add(sceneName);
+                }
+            }
+        }
+
         if (cmbScenes.Items.Count > 0)
         {
             cmbScenes.SelectedIndex = -1;
@@ -111,10 +148,179 @@ public partial class Form1 : Form
 
     private void ObsStatusTimer_Tick(object? sender, EventArgs e)
     {
-        if (_obsService != null)
+        if (InvokeRequired)
+        {
+            BeginInvoke(UpdateStatusIndicators);
+            return;
+        }
+
+        UpdateStatusIndicators();
+    }
+
+    private void UpdateStatusIndicators()
+    {
+        if (_obsService is not null)
         {
             lblObsStatus.Text = _obsService.IsConnected ? "● Connected" : "○ Disconnected";
             lblObsStatus.ForeColor = _obsService.IsConnected ? Color.LimeGreen : Color.Red;
+        }
+
+        if (_micService is not null)
+        {
+            lblMicStatus.Text = _micService.IsMicOn ? "● Mic ON" : "○ Mic OFF";
+            lblMicStatus.ForeColor = _micService.IsMicOn ? Color.LimeGreen : Color.Gray;
+        }
+    }
+
+    private async void chkMicEvents_CheckedChanged(object? sender, EventArgs e)
+    {
+        if (_initializingMicControl || _micService is null)
+        {
+            return;
+        }
+
+        chkMicEvents.Enabled = false;
+        try
+        {
+            await _micService.SetEventEnabledAsync(chkMicEvents.Checked);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Failed to update microphone scene switching");
+            chkMicEvents.Checked = false;
+        }
+        finally
+        {
+            chkMicEvents.Enabled = true;
+        }
+    }
+
+    private async void btnDefaultScene_Click(object? sender, EventArgs e)
+    {
+        var sceneName = _configuration?.Obs.DefaultScene;
+        await RequestConfiguredSceneAsync(sceneName, "default scene");
+    }
+
+    private async void btnNowPlayingVisible_Click(object? sender, EventArgs e)
+    {
+        var sceneName = _configuration?.Obs.NowPlayingVisibleScene;
+        await RequestConfiguredSceneAsync(sceneName, "Now Playing visible scene");
+    }
+
+    private async void btnNowPlayingHidden_Click(object? sender, EventArgs e)
+    {
+        var sceneName = _configuration?.Obs.NowPlayingHiddenScene;
+        await RequestConfiguredSceneAsync(sceneName, "Now Playing hidden scene");
+    }
+
+    private async Task RequestConfiguredSceneAsync(string? sceneName, string scenePurpose)
+    {
+        if (_obsService is null || !_obsService.IsConnected)
+        {
+            _logger.LogWarning("Cannot request {ScenePurpose}; OBS is disconnected", scenePurpose);
+            return;
+        }
+
+        if (string.IsNullOrWhiteSpace(sceneName))
+        {
+            _logger.LogWarning("No configured {ScenePurpose} name is available", scenePurpose);
+            return;
+        }
+
+        if (_sceneActionInProgress)
+        {
+            return;
+        }
+
+        _sceneActionInProgress = true;
+        try
+        {
+            await _obsService.RequestScene(sceneName);
+            _logger.LogInformation("Requested {ScenePurpose} {SceneName}", scenePurpose, sceneName);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Failed to request {ScenePurpose} {SceneName}", scenePurpose, sceneName);
+        }
+        finally
+        {
+            _sceneActionInProgress = false;
+        }
+    }
+
+    private void LoadConfiguredBillboards()
+    {
+        cmbBillboards.Items.Clear();
+        if (_configuration is null || string.IsNullOrWhiteSpace(_configuration.SourceDirectory))
+        {
+            btnApplyBillboard.Enabled = false;
+            return;
+        }
+
+        var billboardDirectory = Path.Combine(_configuration.SourceDirectory, "Billboards");
+        if (!Directory.Exists(billboardDirectory))
+        {
+            btnApplyBillboard.Enabled = false;
+            return;
+        }
+
+        var extensions = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+        {
+            ".jpg", ".jpeg", ".png", ".bmp", ".gif", ".webp"
+        };
+        foreach (var file in Directory.EnumerateFiles(billboardDirectory))
+        {
+            if (extensions.Contains(Path.GetExtension(file)))
+            {
+                cmbBillboards.Items.Add(file);
+            }
+        }
+
+        if (cmbBillboards.Items.Count > 0)
+        {
+            cmbBillboards.SelectedIndex = 0;
+            btnApplyBillboard.Enabled = true;
+        }
+        else
+        {
+            btnApplyBillboard.Enabled = false;
+        }
+    }
+
+    private async void btnApplyBillboard_Click(object? sender, EventArgs e)
+    {
+        if (_sceneActionInProgress || cmbBillboards.SelectedItem is not string sourcePath)
+        {
+            return;
+        }
+
+        if (_configuration is null || string.IsNullOrWhiteSpace(_configuration.OutputDirectory))
+        {
+            _logger.LogWarning("No configured billboard output directory is available");
+            return;
+        }
+
+        _sceneActionInProgress = true;
+        try
+        {
+            Directory.CreateDirectory(_configuration.OutputDirectory);
+            var outputPath = Path.Combine(_configuration.OutputDirectory, "billboard.jpg");
+            await Task.Run(() => File.Copy(sourcePath, outputPath, true));
+
+            var billboardScene = _configuration.Obs.SceneMappings.TryGetValue("Billboard", out var configuredScene)
+                ? configuredScene
+                : _configuration.Obs.DefaultScene;
+
+            _sceneActionInProgress = false;
+            await RequestConfiguredSceneAsync(billboardScene, "billboard scene");
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Failed to publish selected billboard");
+        }
+        finally
+        {
+            _sceneActionInProgress = false;
         }
     }
 
@@ -129,7 +335,7 @@ public partial class Form1 : Form
 
     private async Task AddContentItemToUI(ContentItem item)
     {
-        var lbl = new Label { Text = $"{item.Type}: {item.Title}", AutoSize = true, Cursor = Cursors.Hand, Margin = new Padding(0, 5, 0, 5) };
+        var lbl = new Label { Text = $"{item.Id}: {item.Artist} - {item.Title}", AutoSize = true, Cursor = Cursors.Hand, Margin = new Padding(0, 5, 0, 5) };
         lbl.Click += async (s, e) =>
         {
             _selectedContentItem = item;
@@ -145,7 +351,7 @@ public partial class Form1 : Form
                 }
                 catch (Exception ex)
                 {
-                    _logger.LogError($"Error during publication: {ex.Message}");
+                    _logger.LogError(ex, "Error during publication");
                 }
             }
         };
@@ -154,7 +360,7 @@ public partial class Form1 : Form
         try
         {
             await _publicationService.PublishAsync(item);
-            _logger.LogInformation($"Published {item.Title} successfully.");
+            
             if (lblLastPublished != null)
             {
                 lblLastPublished.Text = $"Last Published: {item.Title} ({item.Type})";
@@ -163,23 +369,24 @@ public partial class Form1 : Form
         }
         catch (Exception ex)
         {
-            _logger.LogError($"Error during publication: {ex.Message}");
+            _logger.LogError(ex, "Error during publication");
         }
     }
 
     private async void btnSwitchScene_Click(object sender, EventArgs e)
     {
-        if (_obsService == null) return;
-
-        if (cmbScenes.SelectedItem != null)
+        if (_obsService is null)
         {
-            string sceneName = cmbScenes.SelectedItem.ToString();
-            await _obsService.RequestScene(sceneName);
-            _logger.LogInformation($"Requested scene: {sceneName}");
+            return;
+        }
+
+        if (cmbScenes.SelectedItem is string sceneName)
+        {
+            await RequestConfiguredSceneAsync(sceneName, "manually selected scene");
         }
         else
         {
-            _logger.LogWarning("Please select a scene from the list.");
+            _logger.LogWarning("Please select a scene from the list");
         }
     }
 
@@ -199,15 +406,19 @@ public partial class Form1 : Form
     {
         try
         {
-            if (_contentRepository != null)
+            if (_micService is not null)
+            {
+                await _micService.StopAsync();
+            }
+
+            if (_contentRepository is not null)
             {
                 await _contentRepository.SaveItemsAsync(_contentItems);
             }
         }
         catch (Exception ex)
         {
-            // Log error - or handle as needed for application exit
-            Console.WriteLine($"Error during FormClosing: {ex.Message}");
+            _logger.LogError(ex, "Failed to shut down the application cleanly");
         }
     }
 }

@@ -39,6 +39,14 @@ partial class Form1
         lblObsStatus = new Label();
         cmbScenes = new ComboBox();
         btnSwitchScene = new Button();
+        lblMicStatus = new Label();
+        chkMicEvents = new CheckBox();
+        btnDefaultScene = new Button();
+        btnNowPlayingVisible = new Button();
+        btnNowPlayingHidden = new Button();
+        cmbBillboards = new ComboBox();
+        btnApplyBillboard = new Button();
+        groupBoxSceneControls = new GroupBox();
         ObsStatusTimer = new System.Windows.Forms.Timer(components);
         groupBoxEditor.SuspendLayout();
         SuspendLayout();
@@ -144,6 +152,84 @@ partial class Form1
         btnSwitchScene.TabIndex = 7;
         btnSwitchScene.Text = "Switch Scene";
         btnSwitchScene.Click += btnSwitchScene_Click;
+        //
+        // lblMicStatus
+        //
+        lblMicStatus.AutoSize = true;
+        lblMicStatus.Location = new Point(220, 13);
+        lblMicStatus.Name = "lblMicStatus";
+        lblMicStatus.Size = new Size(74, 15);
+        lblMicStatus.TabIndex = 8;
+        lblMicStatus.Text = "● Mic OFF";
+        lblMicStatus.ForeColor = Color.Gray;
+        //
+        // chkMicEvents
+        //
+        chkMicEvents.AutoSize = true;
+        chkMicEvents.Location = new Point(220, 44);
+        chkMicEvents.Name = "chkMicEvents";
+        chkMicEvents.Size = new Size(173, 19);
+        chkMicEvents.TabIndex = 9;
+        chkMicEvents.Text = "Microphone scene switching";
+        chkMicEvents.CheckedChanged += chkMicEvents_CheckedChanged;
+        //
+        // groupBoxSceneControls
+        //
+        groupBoxSceneControls.Controls.Add(btnDefaultScene);
+        groupBoxSceneControls.Controls.Add(btnNowPlayingVisible);
+        groupBoxSceneControls.Controls.Add(btnNowPlayingHidden);
+        groupBoxSceneControls.Controls.Add(cmbBillboards);
+        groupBoxSceneControls.Controls.Add(btnApplyBillboard);
+        groupBoxSceneControls.Location = new Point(482, 13);
+        groupBoxSceneControls.Name = "groupBoxSceneControls";
+        groupBoxSceneControls.Size = new Size(416, 112);
+        groupBoxSceneControls.TabIndex = 10;
+        groupBoxSceneControls.TabStop = false;
+        groupBoxSceneControls.Text = "OBS Scene Controls";
+        //
+        // btnDefaultScene
+        //
+        btnDefaultScene.Location = new Point(12, 22);
+        btnDefaultScene.Name = "btnDefaultScene";
+        btnDefaultScene.Size = new Size(120, 30);
+        btnDefaultScene.TabIndex = 11;
+        btnDefaultScene.Text = "Default Scene";
+        btnDefaultScene.Click += btnDefaultScene_Click;
+        //
+        // btnNowPlayingVisible
+        //
+        btnNowPlayingVisible.Location = new Point(138, 22);
+        btnNowPlayingVisible.Name = "btnNowPlayingVisible";
+        btnNowPlayingVisible.Size = new Size(125, 30);
+        btnNowPlayingVisible.TabIndex = 12;
+        btnNowPlayingVisible.Text = "Now Playing Visible";
+        btnNowPlayingVisible.Click += btnNowPlayingVisible_Click;
+        //
+        // btnNowPlayingHidden
+        //
+        btnNowPlayingHidden.Location = new Point(269, 22);
+        btnNowPlayingHidden.Name = "btnNowPlayingHidden";
+        btnNowPlayingHidden.Size = new Size(135, 30);
+        btnNowPlayingHidden.TabIndex = 13;
+        btnNowPlayingHidden.Text = "Now Playing Hidden";
+        btnNowPlayingHidden.Click += btnNowPlayingHidden_Click;
+        //
+        // cmbBillboards
+        //
+        cmbBillboards.DropDownStyle = ComboBoxStyle.DropDownList;
+        cmbBillboards.Location = new Point(12, 68);
+        cmbBillboards.Name = "cmbBillboards";
+        cmbBillboards.Size = new Size(251, 23);
+        cmbBillboards.TabIndex = 14;
+        //
+        // btnApplyBillboard
+        //
+        btnApplyBillboard.Location = new Point(269, 66);
+        btnApplyBillboard.Name = "btnApplyBillboard";
+        btnApplyBillboard.Size = new Size(135, 30);
+        btnApplyBillboard.TabIndex = 15;
+        btnApplyBillboard.Text = "Show Billboard";
+        btnApplyBillboard.Click += btnApplyBillboard_Click;
         // 
         // ObsStatusTimer
         // 
@@ -161,6 +247,9 @@ partial class Form1
         Controls.Add(lblObsStatus);
         Controls.Add(cmbScenes);
         Controls.Add(btnSwitchScene);
+        Controls.Add(lblMicStatus);
+        Controls.Add(chkMicEvents);
+        Controls.Add(groupBoxSceneControls);
         Margin = new Padding(4, 3, 4, 3);
         Name = "Form1";
         Text = "ObsAssistant";
@@ -180,6 +269,14 @@ partial class Form1
     private System.Windows.Forms.Label lblObsStatus;
     private System.Windows.Forms.ComboBox cmbScenes;
     private System.Windows.Forms.Button btnSwitchScene;
+    private System.Windows.Forms.Label lblMicStatus;
+    private System.Windows.Forms.CheckBox chkMicEvents;
+    private System.Windows.Forms.Button btnDefaultScene;
+    private System.Windows.Forms.Button btnNowPlayingVisible;
+    private System.Windows.Forms.Button btnNowPlayingHidden;
+    private System.Windows.Forms.ComboBox cmbBillboards;
+    private System.Windows.Forms.Button btnApplyBillboard;
+    private System.Windows.Forms.GroupBox groupBoxSceneControls;
     private System.Windows.Forms.Timer ObsStatusTimer;
 }
     #endregion

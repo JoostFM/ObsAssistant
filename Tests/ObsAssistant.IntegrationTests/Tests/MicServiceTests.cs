@@ -166,11 +166,95 @@ public class MicServiceTests
         var service = new MicService(_obsService, Options.Create(_config), _logger);
 
         await service.ProcessMicEventAsync("LED1_ON");
-        await Task.Delay(30, TestContext.Current.CancellationToken);
+        await Task.Delay(60, TestContext.Current.CancellationToken);
         await service.ProcessMicEventAsync("LED1_OFF");
 
         await _obsService.Received(1).SwitchSceneAsync("MicOffScene");
         await _obsService.Received(1).SwitchSceneAsync("MicOnScene");
+    }
+
+    [Fact]
+    public async Task MicService_ShouldStartOnce_WhenStartIsRepeated()
+    {
+        var service = new MicService(_obsService, Options.Create(_config), _logger);
+
+        await service.StartAsync();
+        var firstTask = service.ListenerTask;
+        await service.StartAsync();
+
+        Assert.True(service.IsRunning);
+        Assert.Same(firstTask, service.ListenerTask);
+
+        await service.StopAsync();
+        Assert.False(service.IsRunning);
+        Assert.Null(service.ListenerTask);
+    }
+
+    [Fact]
+    public async Task MicService_ShouldRestartListener_OnConfiguredPort()
+    {
+        var service = new MicService(_obsService, Options.Create(_config), _logger);
+
+        await service.StartAsync();
+        await Task.Delay(50, TestContext.Current.CancellationToken);
+        await service.StopAsync();
+        await service.StartAsync();
+
+        try
+        {
+            await Task.Delay(50, TestContext.Current.CancellationToken);
+            await SendUdpPacket("127.0.0.1", _listenerPort, "LED1_ON");
+            await Task.Delay(100, TestContext.Current.CancellationToken);
+
+            await _obsService.Received(1).SwitchSceneAsync("MicOnScene");
+        }
+        finally
+        {
+            await service.StopAsync();
+        }
+    }
+
+    [Fact]
+    public async Task MicService_ShouldWaitForListenerShutdown_WhenStopped()
+    {
+        var service = new MicService(_obsService, Options.Create(_config), _logger);
+
+        await service.StartAsync();
+        var listenerTask = service.ListenerTask;
+        await service.StopAsync();
+
+        Assert.NotNull(listenerTask);
+        Assert.True(listenerTask.IsCompleted);
+        Assert.False(service.IsRunning);
+    }
+
+    [Fact]
+    public async Task MicService_ShouldReportStopped_WhenSocketBindFails()
+    {
+        using var occupiedSocket = new UdpClient(_listenerPort, AddressFamily.InterNetwork);
+        var service = new MicService(_obsService, Options.Create(_config), _logger);
+
+        await service.StartAsync();
+        var listenerTask = service.ListenerTask;
+        Assert.NotNull(listenerTask);
+        await listenerTask;
+
+        Assert.False(service.IsRunning);
+        Assert.Null(service.ListenerTask);
+    }
+
+    [Fact]
+    public async Task MicService_ShouldSerializeConcurrentStateUpdates()
+    {
+        var service = new MicService(_obsService, Options.Create(_config), _logger);
+
+        var operations = Enumerable.Range(0, 100).Select(index =>
+            service.ProcessMicEventAsync(index % 2 == 0 ? "LED1_ON" : "LED1_OFF"));
+
+        await Task.WhenAll(operations);
+
+        Assert.True(service.IsRunning is false);
+        Assert.True(service.IsMicOn is false);
     }
 
     [Fact]

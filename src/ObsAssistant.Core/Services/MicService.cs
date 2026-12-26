@@ -14,6 +14,7 @@ namespace ObsAssistant.Core.Services
         private readonly MicrophoneConfig _microphone;
         private readonly ILogger<MicService> _logger;
         private readonly SemaphoreSlim _stateSemaphore = new(1, 1);
+        private readonly SemaphoreSlim _lifecycleSemaphore = new(1, 1);
         private readonly string _defaultScene;
         private readonly Dictionary<string, string> _sceneMappings;
 
@@ -49,6 +50,38 @@ namespace ObsAssistant.Core.Services
 
         public int SuppressionMs => _microphone.EventSuppressionMs;
 
+        public bool IsRunning
+        {
+            get
+            {
+                _stateSemaphore.Wait();
+                try
+                {
+                    return _isRunning;
+                }
+                finally
+                {
+                    _stateSemaphore.Release();
+                }
+            }
+        }
+
+        public Task? ListenerTask
+        {
+            get
+            {
+                _stateSemaphore.Wait();
+                try
+                {
+                    return _listenerTask;
+                }
+                finally
+                {
+                    _stateSemaphore.Release();
+                }
+            }
+        }
+
         public MicService(IObsService obsService, IOptions<AppConfiguration> options, ILogger<MicService> logger)
         {
             ArgumentNullException.ThrowIfNull(obsService);
@@ -65,87 +98,144 @@ namespace ObsAssistant.Core.Services
 
         public async Task StartAsync()
         {
-            await _stateSemaphore.WaitAsync();
+            await _lifecycleSemaphore.WaitAsync();
             try
             {
-                if (_isRunning)
+                await _stateSemaphore.WaitAsync();
+                try
                 {
-                    return;
-                }
+                    if (_isRunning)
+                    {
+                        return;
+                    }
 
-                _isRunning = true;
-                _cts = new CancellationTokenSource();
-                _listenerTask = Task.Run(() => RunUdpListener(_cts.Token));
+                    var cts = new CancellationTokenSource();
+                    _cts = cts;
+                    _isRunning = true;
+                    _listenerTask = Task.Run(() => RunUdpListener(cts));
+                }
+                finally
+                {
+                    _stateSemaphore.Release();
+                }
             }
             finally
             {
-                _stateSemaphore.Release();
+                _lifecycleSemaphore.Release();
             }
         }
 
         public async Task StopAsync()
         {
-            CancellationTokenSource? listenerCts;
-            Task? listenerTask;
-
-            await _stateSemaphore.WaitAsync();
+            await _lifecycleSemaphore.WaitAsync();
             try
             {
-                _isRunning = false;
-                listenerCts = _cts;
-                listenerTask = _listenerTask;
-                _cts = null;
-                _listenerTask = null;
-                listenerCts?.Cancel();
-                _suppressionCts?.Cancel();
-            }
-            finally
-            {
-                _stateSemaphore.Release();
-            }
+                CancellationTokenSource? listenerCts;
+                Task? listenerTask;
+                CancellationTokenSource? suppressionCts;
+                Task? suppressionTask;
 
-            if (listenerTask is not null)
-            {
+                await _stateSemaphore.WaitAsync();
                 try
+                {
+                    listenerCts = _cts;
+                    listenerTask = _listenerTask;
+                    suppressionCts = _suppressionCts;
+                    suppressionTask = _suppressionTask;
+                    _isRunning = false;
+                    _cts = null;
+                    _listenerTask = null;
+                    _suppressionCts = null;
+                    _suppressionTask = null;
+                    _suppressionOpen = false;
+                    _suppressionDeadlineTicks = 0;
+                }
+                finally
+                {
+                    _stateSemaphore.Release();
+                }
+
+                listenerCts?.Cancel();
+                suppressionCts?.Cancel();
+
+                if (listenerTask is not null)
                 {
                     await listenerTask;
                 }
-                catch (OperationCanceledException)
-                {
-                }
-            }
 
-            listenerCts?.Dispose();
+                if (suppressionTask is not null)
+                {
+                    try
+                    {
+                        await suppressionTask;
+                    }
+                    catch (OperationCanceledException)
+                    {
+                    }
+                }
+
+                listenerCts?.Dispose();
+                suppressionCts?.Dispose();
+            }
+            finally
+            {
+                _lifecycleSemaphore.Release();
+            }
         }
 
         public async Task SetEventEnabledAsync(bool enabled)
         {
+            Task? suppressionTask;
+            CancellationTokenSource? suppressionCts;
+
             await _stateSemaphore.WaitAsync();
             try
             {
                 _microphone.EventEnabled = enabled;
+                suppressionTask = _suppressionTask;
+                suppressionCts = _suppressionCts;
                 if (!enabled)
                 {
                     _suppressionOpen = false;
                     _suppressionDeadlineTicks = 0;
-                    _suppressionCts?.Cancel();
+                    _suppressionCts = null;
+                    _suppressionTask = null;
                 }
             }
             finally
             {
                 _stateSemaphore.Release();
             }
+
+            if (!enabled)
+            {
+                suppressionCts?.Cancel();
+                if (suppressionTask is not null)
+                {
+                    try
+                    {
+                        await suppressionTask;
+                    }
+                    catch (OperationCanceledException)
+                    {
+                    }
+                }
+
+                suppressionCts?.Dispose();
+            }
         }
 
-        private async Task RunUdpListener(CancellationToken token)
+        private async Task RunUdpListener(CancellationTokenSource cts)
         {
-            using var udpClient = CreateUdpClient();
+            UdpClient? udpClient = null;
 
             try
             {
-                while (!token.IsCancellationRequested)
+                udpClient = CreateUdpClient();
+
+                while (!cts.IsCancellationRequested)
                 {
-                    var result = await udpClient.ReceiveAsync(token);
+                    var result = await udpClient.ReceiveAsync(cts.Token);
                     var message = Encoding.UTF8.GetString(result.Buffer);
                     await ProcessMicEventAsync(message);
                 }
@@ -159,15 +249,24 @@ namespace ObsAssistant.Core.Services
             }
             finally
             {
+                udpClient?.Dispose();
+
                 await _stateSemaphore.WaitAsync();
                 try
                 {
-                    _isRunning = false;
+                    if (ReferenceEquals(_cts, cts))
+                    {
+                        _isRunning = false;
+                        _cts = null;
+                        _listenerTask = null;
+                    }
                 }
                 finally
                 {
                     _stateSemaphore.Release();
                 }
+
+                cts.Dispose();
             }
         }
 
@@ -223,7 +322,7 @@ namespace ObsAssistant.Core.Services
 
                 if (await ApplySceneChangeAsync(currentlyOn, id))
                 {
-                    OpenSuppressionWindow();
+                    await OpenSuppressionWindowAsync();
                 }
             }
             finally
@@ -265,8 +364,12 @@ namespace ObsAssistant.Core.Services
             return false;
         }
 
-        private void OpenSuppressionWindow()
+        private Task OpenSuppressionWindowAsync()
         {
+            var previousCts = _suppressionCts;
+            previousCts?.Cancel();
+            previousCts?.Dispose();
+
             var durationMs = Math.Max(0, _microphone.EventSuppressionMs);
             var frequency = Stopwatch.Frequency;
             var durationTicks = durationMs <= 0
@@ -275,9 +378,9 @@ namespace ObsAssistant.Core.Services
 
             _suppressionOpen = true;
             _suppressionDeadlineTicks = Stopwatch.GetTimestamp() + durationTicks;
-            _suppressionCts?.Cancel();
             _suppressionCts = new CancellationTokenSource();
             _suppressionTask = RunSuppressionWindowAsync(durationMs, _suppressionCts.Token);
+            return Task.CompletedTask;
         }
 
         private async Task RunSuppressionWindowAsync(int durationMs, CancellationToken token)
