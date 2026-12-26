@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Text.Json;
 using System.Threading.Tasks;
+
 using ObsAssistant.Core.Models;
 
 namespace ObsAssistant.Core.Repositories;
@@ -24,8 +25,8 @@ public class ContentRepository : IContentRepository
     public async Task<List<ContentItem>> LoadItemsAsync()
     {
         if (!File.Exists(_filePath))
-        {
-            return new List<ContentItem>();
+        {            
+            return [];
         }
 
         try
@@ -36,11 +37,11 @@ public class ContentRepository : IContentRepository
                 PropertyNameCaseInsensitive = true,
                 WriteIndented = true
             });
-            return items ?? new List<ContentItem>();
+            return items ?? [];
         }
         catch
         {
-            return new List<ContentItem>();
+            return [];
         }
     }
 

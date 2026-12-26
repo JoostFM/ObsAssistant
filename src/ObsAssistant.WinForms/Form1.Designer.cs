@@ -54,7 +54,9 @@ partial class Form1
         // 
         // TrackList
         // 
+        TrackList.AutoScroll = true;
         TrackList.FlowDirection = FlowDirection.TopDown;
+        TrackList.WrapContents = false;
         TrackList.Location = new Point(14, 84);
         TrackList.Margin = new Padding(4, 3, 4, 3);
         TrackList.Name = "TrackList";

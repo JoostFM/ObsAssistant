@@ -42,11 +42,14 @@ public class ContentItem : INotifyPropertyChanged
         set => SetProperty(ref _artworkPath, value);
     }
 
+
+
     public string HostName
     {
         get => _hostName;
         set => SetProperty(ref _hostName, value);
     }
+    public bool HasArtwork => !string.IsNullOrEmpty(ArtworkPath);
 
     public event PropertyChangedEventHandler? PropertyChanged;
 

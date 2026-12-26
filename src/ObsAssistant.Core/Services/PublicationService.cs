@@ -49,7 +49,7 @@ public class PublicationService : IPublicationService
             ValidateRequiredValue(item.Artist, nameof(item.Artist));
             return new Dictionary<string, string>
             {
-                ["nowplaying.txt"] = $"Artist: {item.Artist}\nTrack: {item.Title}"
+                ["nowplaying.txt"] = $"{item.Artist} - {item.Title}"
             };
         }
 
@@ -79,7 +79,7 @@ public class PublicationService : IPublicationService
     {
         var artworkPath = !string.IsNullOrWhiteSpace(item.ArtworkPath) && File.Exists(item.ArtworkPath)
             ? item.ArtworkPath
-            : _defaultArtworkPath;
+            : _defaultArtworkPath ;
 
         if (string.IsNullOrWhiteSpace(artworkPath) || !File.Exists(artworkPath))
         {

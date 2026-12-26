@@ -14,7 +14,7 @@ public partial class Form1 : Form
     private readonly IPublicationService? _publicationService;
     private readonly IObsService? _obsService;
     private readonly ILogger<Form1> _logger;
-    private readonly AppConfiguration? _configuration;
+    private readonly AppConfiguration _configuration;
     private bool _sceneActionInProgress;
     private bool _initializingMicControl;
     private readonly SemaphoreSlim _shutdownSemaphore = new(1, 1);
@@ -42,7 +42,12 @@ public partial class Form1 : Form
     }
 
 
-    public Form1(IObsService obsService, IContentRepository contentRepository, IMicService micService, IPublicationService publicationService, ILogger<Form1> logger, IOptions<AppConfiguration> options) : this()
+    public Form1(IObsService obsService,
+        IContentRepository contentRepository,
+        IMicService micService,
+        IPublicationService publicationService,
+        ILogger<Form1> logger,
+        IOptions<AppConfiguration> options) : this()
     {
         ArgumentNullException.ThrowIfNull(obsService);
         _logger = logger;
@@ -102,13 +107,43 @@ public partial class Form1 : Form
 
     }
 
+    /// <summary>
+    /// Initial 
+    /// </summary>
+    /// <returns></returns>
     private async Task FillTrackList()
     {
         _contentItems = await _contentRepository.LoadItemsAsync();
+        if (_contentItems == null)
+        {
+            MessageBox.Show($"File not found or no content items found. Returning empty list.", "Warning", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            _contentItems = [];
+        }
+
         foreach (var item in _contentItems)
         {
+            var artWorkPath = Path.Combine(_configuration.DefaultArtworkPath, $"{item.Artist} - {item.Title}.jpg");
+            item.ArtworkPath = FindFilePathCaseInsensitive(artWorkPath) ?? string.Empty;
             AddContentItemToUI(item);
         }
+    }
+
+    private static string? FindFilePathCaseInsensitive(string filePath)
+    {
+        if (File.Exists(filePath))
+        {
+            return filePath;
+        }
+
+        var directory = Path.GetDirectoryName(filePath);
+        var fileName = Path.GetFileName(filePath);
+        if (string.IsNullOrWhiteSpace(directory) || string.IsNullOrWhiteSpace(fileName) || !Directory.Exists(directory))
+        {
+            return null;
+        }
+
+        return Directory.EnumerateFiles(directory)
+            .FirstOrDefault(candidate => string.Equals(Path.GetFileName(candidate), fileName, StringComparison.OrdinalIgnoreCase));
     }
 
     private async Task LoadScenes()
@@ -336,27 +371,123 @@ public partial class Form1 : Form
 
     private async Task AddContentItemToUI(ContentItem item)
     {
-        var lbl = new Label { Text = $"{item.Id}: {item.Artist} - {item.Title}", AutoSize = true, Cursor = Cursors.Hand, Margin = new Padding(0, 5, 0, 5) };
-        lbl.Click += async (s, e) =>
+        var isTrack = item.Type.Equals("Track", StringComparison.OrdinalIgnoreCase);
+        var card = new Panel
+        {
+            Width = Math.Max(1, TrackList.ClientSize.Width - TrackList.Padding.Horizontal - SystemInformation.VerticalScrollBarWidth - 2),
+            Height = 64,
+            BorderStyle = BorderStyle.FixedSingle,
+            BackColor = SystemColors.Window,
+            Cursor = Cursors.Hand,
+            Margin = new Padding(0, 5, 0, 5),
+            Padding = new Padding(4),
+            Tag = item
+        };
+
+        var artworkPath = item.HasArtwork ? FindFilePathCaseInsensitive(item.ArtworkPath) : null;
+        if (artworkPath is not null)
+        {
+            try
+            {
+                using var sourceImage = Image.FromFile(artworkPath);
+                var artworkThumbnail = new PictureBox
+                {
+                    Image = new Bitmap(sourceImage),
+                    SizeMode = PictureBoxSizeMode.Zoom,
+                    Dock = DockStyle.Right,
+                    Width = 52,
+                    Cursor = Cursors.Hand
+                };
+                artworkThumbnail.Disposed += (sender, e) => artworkThumbnail.Image?.Dispose();
+                card.Controls.Add(artworkThumbnail);
+            }
+            catch (Exception ex) when (ex is ArgumentException or IOException or UnauthorizedAccessException or OutOfMemoryException or System.Runtime.InteropServices.ExternalException)
+            {
+                _logger.LogWarning(ex, "Could not load artwork thumbnail for content item {ContentItemId}", item.Id);
+            }
+        }
+
+        var textLines = new TableLayoutPanel
+        {
+            ColumnCount = 1,
+            RowCount = 2,
+            Dock = DockStyle.Fill,
+            BackColor = Color.Transparent,
+            Padding = new Padding(8, 5, 4, 5),
+            Cursor = Cursors.Hand
+        };
+        textLines.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        textLines.RowStyles.Add(new RowStyle(SizeType.Percent, 50));
+        textLines.RowStyles.Add(new RowStyle(SizeType.Percent, 50));
+
+        var titleLabel = new Label
+        {
+            Text = item.Title,
+            Dock = DockStyle.Fill,
+            Font = new Font(Font, FontStyle.Bold),
+            TextAlign = ContentAlignment.MiddleLeft,
+            AutoEllipsis = true,
+            Cursor = Cursors.Hand
+        };
+        var detailLabel = new Label
+        {
+            Text = isTrack ? item.Artist : item.Type,
+            Dock = DockStyle.Fill,
+            TextAlign = ContentAlignment.MiddleLeft,
+            AutoEllipsis = true,
+            Cursor = Cursors.Hand
+        };
+        textLines.Controls.Add(titleLabel, 0, 0);
+        textLines.Controls.Add(detailLabel, 0, 1);
+
+        if (isTrack)
+        {
+            var positionLabel = new Label
+            {
+                Text = item.Id,
+                Dock = DockStyle.Left,
+                Width = 72,
+                Font = new Font(Font.FontFamily, Font.Size + 8, FontStyle.Bold),
+                TextAlign = ContentAlignment.MiddleCenter,
+                BackColor = Color.Transparent,
+                Cursor = Cursors.Hand
+            };
+            card.Controls.Add(textLines);
+            card.Controls.Add(positionLabel);
+        }
+        else
+        {
+            card.Controls.Add(textLines);
+        }
+
+        async void selectAndPublish(object sender, EventArgs e)
         {
             _selectedContentItem = item;
-            // Optional: highlight selection
-            foreach (Control c in TrackList.Controls) c.BackColor = Color.Empty;
-            lbl.BackColor = Color.LightBlue;
-
-            if (_selectedContentItem != null)
+            foreach (Control control in TrackList.Controls)
             {
-                try
-                {
-                    await _publicationService.PublishAsync(_selectedContentItem);
-                }
-                catch (Exception ex)
-                {
-                    _logger.LogError(ex, "Error during publication");
-                }
+                control.BackColor = SystemColors.Window;
             }
-        };
-        TrackList.Controls.Add(lbl);
+            card.BackColor = Color.LightBlue;
+
+            try
+            {
+                await _publicationService.PublishAsync(item);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Error during publication");
+            }
+        }
+
+        card.Click += selectAndPublish;
+        titleLabel.Click += selectAndPublish;
+        detailLabel.Click += selectAndPublish;
+        foreach (Control child in card.Controls)
+        {
+            child.Click += selectAndPublish;
+        }
+
+        TrackList.Controls.Add(card);
 
         try
         {
