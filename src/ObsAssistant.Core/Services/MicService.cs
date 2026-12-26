@@ -108,10 +108,10 @@ namespace ObsAssistant.Core.Services
             var lastApplied = _lastAppliedMicTime;
 
             // REQ-MIC-003: First change outside suppression window switches immediately.
-            // If the time since last application is greater than suppression duration.
-            if ((now - lastApplied).TotalMilliseconds > _microphone.EventSuppressionMs)
+            // If the time since last application is greater than suppression duration OR it's the first time.
+            if ((now - lastApplied).TotalMilliseconds > _microphone.EventSuppressionMs || lastApplied == DateTime.MinValue)
             {
-                if (currentlyOn != currentOnAtLastApplication())
+                if (currentlyOn != _lastAppliedValue)
                 {
                     ApplySceneChange(currentlyOn, id);
                 }
@@ -122,7 +122,6 @@ namespace ObsAssistant.Core.Services
                 // REQ-MIC-004: Only update state, do not issue command.
                 // REQ-MIC-005: Update latest observed state (already done above).
             }
-
         }
 
         private bool currentOnAtLastApplication()

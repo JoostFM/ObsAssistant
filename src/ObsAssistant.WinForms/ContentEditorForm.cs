@@ -1,6 +1,7 @@
 using System.Windows.Forms;
 using ObsAssistant.Core.Models;
 using ObsAssistant.Core.Services;
+using ObsAssistant.Core.Repositories;
 
 namespace ObsAssistant.WinForms;
 
@@ -8,6 +9,8 @@ public partial class ContentEditorForm : Form
 {
     private readonly ContentItem _item;
     private readonly IPublicationService? _publicationService;
+    private readonly IContentRepository? _contentRepository;
+    private readonly List<ContentItem> _contentItems;
 
     private ComboBox typeCombo;
     private Label titleLbl;
@@ -21,10 +24,12 @@ public partial class ContentEditorForm : Form
     private Button artBtn;
     private Button saveBtn;
 
-    public ContentEditorForm(ContentItem item, IPublicationService? publicationService)
+    public ContentEditorForm(ContentItem item, IPublicationService publicationService, IContentRepository contentRepository, List<ContentItem> contentItems)
     {
         _item = item;
         _publicationService = publicationService;
+        _contentRepository = contentRepository;
+        _contentItems = contentItems;
 
         SetupUI();
     }
@@ -73,10 +78,24 @@ public partial class ContentEditorForm : Form
             }
         };
 
-        saveBtn.Click += (s, e) => {
-            if (_publicationService != null)
+        saveBtn.Click += async (s, e) => {
+            try
             {
-                MessageBox.Show("Saved locally. Press Publish on main form to update files.");
+                if (_publicationService != null)
+                {
+                    await _publicationService.PublishAsync(_item);
+                }
+
+                if (_contentRepository != null)
+                {
+                    await _contentRepository.SaveItemsAsync(_contentItems);
+                }
+
+                MessageBox.Show("Saved and published successfully.");
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show($"Error saving/publishing: {ex.Message}");
             }
             this.Close();
         };

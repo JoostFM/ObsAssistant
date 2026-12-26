@@ -1,43 +1,34 @@
-using System;
-using System.IO;
-using System.Text;
-using System.Threading.Tasks;
-using System.Collections.Generic;
+using Microsoft.Extensions.Options;
+using ObsAssistant.Core.Models;
 
-namespace ObsAssistant.Core.Services
+namespace ObsAssistant.Core.Services;
+
+public class PublicationService : IPublicationService
 {
-    public interface IPublicationService
+    private readonly string _outputDirectory;
+
+    public PublicationService(IOptions<AppConfiguration> options)
     {
-        Task PublishTrackAsync(string trackTitle, string artist);
-        Task PublishShowAsync(string showName, string hostName);
-        Task PublishHostsAsync(string hostName);
+        ArgumentNullException.ThrowIfNull(options);
+        _outputDirectory = options.Value.OutputDirectory;
     }
 
-    public class PublicationService : IPublicationService
+    public async Task PublishAsync(ContentItem item)
     {
-        private readonly string _basePath;
-
-        public PublicationService(string basePath)
+        switch (item.Type)
         {
-            _basePath = basePath;
-        }
-
-        public async Task PublishTrackAsync(string trackTitle, string artist)
-        {
-            var content = $"Artist: {artist}\nTrack: {trackTitle}";
-            await File.WriteAllTextAsync(Path.Combine(_basePath, "nowplaying.txt"), content);
-        }
-
-        public async Task PublishShowAsync(string showName, string hostName)
-        {
-            var content = $"Show: {showName}\nHost: {hostName}";
-            await File.WriteAllTextAsync(Path.Combine(_basePath, "show.txt"), content);
-        }
-
-        public async Task PublishHostsAsync(string hostName)
-        {
-            var content = $"Host: {hostName}";
-            await File.WriteAllTextAsync(Path.Combine(_basePath, "hosts.txt"), content);
+            case "Track":
+                var trackContent = $"Artist: {item.Artist}\nTrack: {item.Title}";
+                await File.WriteAllTextAsync(Path.Combine(_outputDirectory, "nowplaying.txt"), trackContent);
+                break;
+            case "Show":
+                var showContent = $"Show: {item.Title}\nHost: {item.HostName}";
+                await File.WriteAllTextAsync(Path.Combine(_outputDirectory, "show.txt"), showContent);
+                var hostsContent = $"Host: {item.HostName}";
+                await File.WriteAllTextAsync(Path.Combine(_outputDirectory, "hosts.txt"), hostsContent);
+                break;
+            default:
+                throw new ArgumentException($"Unknown content item type: {item.Type}");
         }
     }
 }

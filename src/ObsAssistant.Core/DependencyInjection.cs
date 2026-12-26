@@ -2,6 +2,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using ObsAssistant.Core.Models;
 using ObsAssistant.Core.Services;
+using ObsAssistant.Core.Repositories;
 
 namespace ObsAssistant.Core;
 
@@ -12,8 +13,9 @@ public static class DependencyInjection
         // Register services
         services.AddSingleton<IObsService, ObsWebSocketService>();
         services.AddSingleton<IMicService, MicService>();
-        services.AddSingleton<IPublicationService, PublicationService>(sp =>
-            new PublicationService(AppDomain.CurrentDomain.BaseDirectory));
+        services.AddSingleton<IContentRepository>(sp =>
+            new ContentRepository(AppDomain.CurrentDomain.BaseDirectory));
+        services.AddSingleton<IPublicationService, PublicationService>();
 
         return services;
     }

@@ -1,6 +1,7 @@
 using Microsoft.Extensions.Options;
 using ObsAssistant.Core.Models;
 using ObsAssistant.Core.Services;
+using ObsAssistant.Core.Repositories;
 using ObsAssistant.Persistence;
 using ObsAssistant.Persistence.Models;
 using System.Windows.Forms;
@@ -12,11 +13,12 @@ public partial class Form1 : Form
 {
     private readonly IObsService? _obsService;
     private readonly IMicService? _micService;
-    private readonly IRepository? _repository;
+    private readonly IContentRepository? _contentRepository;
     private readonly IPublicationService? _publicationService;
     private readonly AppConfiguration? _config;
     private List<ContentItem> _contentItems = new();
     private ContentItem? _selectedContentItem;
+
 
 
     public Form1()
@@ -27,20 +29,30 @@ public partial class Form1 : Form
     }
 
 
-    public Form1(IOptions<AppConfiguration> options, IObsService obsService, IRepository repository, IMicService micService, IPublicationService publicationService) : this()
+    public Form1(IOptions<AppConfiguration> options, IObsService obsService, IContentRepository contentRepository, IMicService micService, IPublicationService publicationService) : this()
     {
         ArgumentNullException.ThrowIfNull(obsService);
         _config = options?.Value ?? throw new ArgumentNullException(nameof(options));
         _obsService = obsService;
-        _repository = repository;
+        _contentRepository = contentRepository;
         _micService = micService;
         _publicationService = publicationService;
     }
+
 
     private async void Form1_Load(object sender, EventArgs e)
     {
         // Load configuration and initialize UI
         contentPanel.Controls.Clear();
+
+        if (_contentRepository != null)
+        {
+            _contentItems = await _contentRepository.LoadItemsAsync();
+            foreach (var item in _contentItems)
+            {
+                AddContentItemToUI(item);
+            }
+        }
 
         if (_obsService != null)
         {
@@ -68,6 +80,7 @@ public partial class Form1 : Form
         }
     }
 
+
     private async Task LoadScenes()
     {
         if (_obsService == null) return;
@@ -93,59 +106,38 @@ public partial class Form1 : Form
         }
     }
 
-    private void btnAddContent_Click(object sender, EventArgs e)
+    private async void btnAddContent_Click(object sender, EventArgs e)
     {
         var item = new ContentItem { Id = Guid.NewGuid().ToString(), Title = "New Item", Type = "Track" };
         _contentItems.Add(item);
-        AddContentItemToUI(item);
         _selectedContentItem = item;
+        await AddContentItemToUI(item);
     }
 
-    private void AddContentItemToUI(ContentItem item)
+
+    private async Task AddContentItemToUI(ContentItem item)
     {
         var lbl = new Label { Text = $"{item.Type}: {item.Title}", AutoSize = true, Cursor = Cursors.Hand };
-        lbl.Click += (s, e) => {
+        lbl.Click += (s, e) =>
+        {
             _selectedContentItem = item;
             // Optional: highlight selection
             foreach (Control c in contentPanel.Controls) c.BackColor = Color.Empty;
             lbl.BackColor = Color.LightBlue;
         };
         contentPanel.Controls.Add(lbl);
-    }
-
-    private async void btnPublish_Click(object sender, EventArgs e)
-    {
-        if (_publicationService == null)
-        {
-            MessageBox.Show("Publication service is not available.");
-            return;
-        }
-
-        if (_selectedContentItem == null)
-        {
-            MessageBox.Show("Please select an item first.");
-            return;
-        }
 
         try
         {
-            if (_selectedContentItem.Type == "Track")
-            {
-                await _publicationService.PublishTrackAsync(_selectedContentItem.Title, _selectedContentItem.Artist);
-            }
-            else if (_selectedContentItem.Type == "Show")
-            {
-                await _publicationService.PublishShowAsync(_selectedContentItem.Title, _selectedContentItem.HostName);
-                await _publicationService.PublishHostsAsync(_selectedContentItem.HostName);
-            }
-            MessageBox.Show($"Published {_selectedContentItem.Type} successfully.");
+            await _publicationService.PublishAsync(item);
+            MessageBox.Show($"Published {item.Type} successfully.");
+
         }
         catch (Exception ex)
         {
             MessageBox.Show($"Error during publication: {ex.Message}");
         }
     }
-
 
     private async void btnSwitchScene_Click(object sender, EventArgs e)
     {
@@ -171,24 +163,15 @@ public partial class Form1 : Form
             return;
         }
 
-        var editor = new ContentEditorForm(_selectedContentItem, _publicationService);
+        var editor = new ContentEditorForm(_selectedContentItem, _publicationService, _contentRepository, _contentItems);
         editor.ShowDialog();
     }
 
-
-    private void Form1_FormClosing(object? sender, FormClosingEventArgs e)
+    private async void Form1_FormClosing(object? sender, FormClosingEventArgs e)
     {
-        // To be implemented: Save application settings or state
+        if (_contentRepository != null)
+        {
+            await _contentRepository.SaveItemsAsync(_contentItems);
+        }
     }
-
-}
-
-public class ContentItem
-{
-    public string Id { get; set; } = string.Empty;
-    public string Title { get; set; } = string.Empty;
-    public string Type { get; set; } = string.Empty;
-    public string Artist { get; set; } = "Unknown";
-    public string ArtworkPath { get; set; } = string.Empty;
-    public string HostName { get; set; } = string.Empty;
 }
