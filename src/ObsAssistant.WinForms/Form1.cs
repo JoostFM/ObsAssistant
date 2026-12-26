@@ -10,7 +10,7 @@ public partial class Form1 : Form
 {
     private List<ContentItem> _contentItems = new();
     private readonly IMicService? _micService;
-    private readonly IContentRepository? _contentRepository;
+    private readonly IContentRepository _contentRepository;
     private readonly IPublicationService? _publicationService;
     private readonly IObsService? _obsService;
     private readonly ILogger<Form1> _logger;
@@ -58,18 +58,11 @@ public partial class Form1 : Form
     private async void Form1_Load(object sender, EventArgs e)
     {
         // Load configuration and initialize UI
-        contentPanel.Controls.Clear();
+        TrackList.Controls.Clear();
         UpdateStatusIndicators();
         ObsStatusTimer.Start();
 
-        if (_contentRepository != null)
-        {
-            _contentItems = await _contentRepository.LoadItemsAsync();
-            foreach (var item in _contentItems)
-            {
-                AddContentItemToUI(item);
-            }
-        }
+        await FillTrackList();
 
         if (_obsService != null)
         {
@@ -109,6 +102,14 @@ public partial class Form1 : Form
 
     }
 
+    private async Task FillTrackList()
+    {
+        _contentItems = await _contentRepository.LoadItemsAsync();
+        foreach (var item in _contentItems)
+        {
+            AddContentItemToUI(item);
+        }
+    }
 
     private async Task LoadScenes()
     {
@@ -340,7 +341,7 @@ public partial class Form1 : Form
         {
             _selectedContentItem = item;
             // Optional: highlight selection
-            foreach (Control c in contentPanel.Controls) c.BackColor = Color.Empty;
+            foreach (Control c in TrackList.Controls) c.BackColor = Color.Empty;
             lbl.BackColor = Color.LightBlue;
 
             if (_selectedContentItem != null)
@@ -355,7 +356,7 @@ public partial class Form1 : Form
                 }
             }
         };
-        contentPanel.Controls.Add(lbl);
+        TrackList.Controls.Add(lbl);
 
         try
         {

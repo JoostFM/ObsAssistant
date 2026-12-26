@@ -29,7 +29,7 @@ partial class Form1
     private void InitializeComponent()
     {
         components = new System.ComponentModel.Container();
-        contentPanel = new FlowLayoutPanel();
+        TrackList = new FlowLayoutPanel();
         btnAddContent = new Button();
         btnSave = new Button();
         lblTitle = new Label();
@@ -49,16 +49,17 @@ partial class Form1
         groupBoxSceneControls = new GroupBox();
         ObsStatusTimer = new System.Windows.Forms.Timer(components);
         groupBoxEditor.SuspendLayout();
+        groupBoxSceneControls.SuspendLayout();
         SuspendLayout();
         // 
-        // contentPanel
+        // TrackList
         // 
-        contentPanel.FlowDirection = FlowDirection.TopDown;
-        contentPanel.Location = new Point(35, 133);
-        contentPanel.Margin = new Padding(4, 3, 4, 3);
-        contentPanel.Name = "contentPanel";
-        contentPanel.Size = new Size(412, 701);
-        contentPanel.TabIndex = 0;
+        TrackList.FlowDirection = FlowDirection.TopDown;
+        TrackList.Location = new Point(14, 84);
+        TrackList.Margin = new Padding(4, 3, 4, 3);
+        TrackList.Name = "TrackList";
+        TrackList.Size = new Size(433, 701);
+        TrackList.TabIndex = 0;
         // 
         // btnAddContent
         // 
@@ -114,11 +115,11 @@ partial class Form1
         groupBoxEditor.Controls.Add(cmbType);
         groupBoxEditor.Controls.Add(btnAddContent);
         groupBoxEditor.Controls.Add(btnSave);
-        groupBoxEditor.Location = new Point(482, 133);
+        groupBoxEditor.Location = new Point(482, 236);
         groupBoxEditor.Margin = new Padding(4, 3, 4, 3);
         groupBoxEditor.Name = "groupBoxEditor";
         groupBoxEditor.Padding = new Padding(4, 3, 4, 3);
-        groupBoxEditor.Size = new Size(416, 701);
+        groupBoxEditor.Size = new Size(416, 598);
         groupBoxEditor.TabIndex = 5;
         groupBoxEditor.TabStop = false;
         groupBoxEditor.Text = "Content Editor";
@@ -132,7 +133,7 @@ partial class Form1
         lblObsStatus.Location = new Point(14, 12);
         lblObsStatus.Margin = new Padding(4, 0, 4, 0);
         lblObsStatus.Name = "lblObsStatus";
-        lblObsStatus.Size = new Size(190, 44);
+        lblObsStatus.Size = new Size(210, 44);
         lblObsStatus.TabIndex = 6;
         lblObsStatus.Text = "OBS DISCONNECTED";
         lblObsStatus.TextAlign = ContentAlignment.MiddleCenter;
@@ -141,102 +142,104 @@ partial class Form1
         // 
         cmbScenes.DropDownStyle = ComboBoxStyle.DropDownList;
         cmbScenes.FormattingEnabled = true;
-        cmbScenes.Location = new Point(14, 66);
+        cmbScenes.Location = new Point(7, 28);
         cmbScenes.Margin = new Padding(4, 3, 4, 3);
         cmbScenes.Name = "cmbScenes";
-        cmbScenes.Size = new Size(349, 23);
+        cmbScenes.Size = new Size(251, 23);
         cmbScenes.TabIndex = 6;
         // 
         // btnSwitchScene
         // 
-        btnSwitchScene.Location = new Point(14, 100);
+        btnSwitchScene.Location = new Point(297, 22);
         btnSwitchScene.Margin = new Padding(4, 3, 4, 3);
         btnSwitchScene.Name = "btnSwitchScene";
-        btnSwitchScene.Size = new Size(175, 33);
+        btnSwitchScene.Size = new Size(102, 33);
         btnSwitchScene.TabIndex = 7;
         btnSwitchScene.Text = "Switch Scene";
         btnSwitchScene.Click += btnSwitchScene_Click;
-        //
+        // 
         // lblMicStatus
-        //
+        // 
         lblMicStatus.BackColor = Color.Firebrick;
         lblMicStatus.BorderStyle = BorderStyle.FixedSingle;
         lblMicStatus.Font = new Font("Segoe UI", 12F, FontStyle.Bold);
         lblMicStatus.ForeColor = Color.White;
-        lblMicStatus.Location = new Point(220, 12);
+        lblMicStatus.Location = new Point(231, 12);
         lblMicStatus.Name = "lblMicStatus";
-        lblMicStatus.Size = new Size(190, 44);
+        lblMicStatus.Size = new Size(216, 44);
         lblMicStatus.TabIndex = 8;
         lblMicStatus.Text = "MIC OFF";
         lblMicStatus.TextAlign = ContentAlignment.MiddleCenter;
-        //
+        // 
         // chkMicEvents
-        //
+        // 
         chkMicEvents.AutoSize = true;
-        chkMicEvents.Location = new Point(220, 107);
+        chkMicEvents.Location = new Point(231, 59);
         chkMicEvents.Name = "chkMicEvents";
-        chkMicEvents.Size = new Size(173, 19);
+        chkMicEvents.Size = new Size(216, 19);
         chkMicEvents.TabIndex = 9;
-        chkMicEvents.Text = "Microphone scene switching";
+        chkMicEvents.Text = "Enable microphone scene switching";
         chkMicEvents.CheckedChanged += chkMicEvents_CheckedChanged;
-        //
-        // groupBoxSceneControls
-        //
-        groupBoxSceneControls.Controls.Add(btnDefaultScene);
-        groupBoxSceneControls.Controls.Add(btnNowPlayingVisible);
-        groupBoxSceneControls.Controls.Add(btnNowPlayingHidden);
-        groupBoxSceneControls.Controls.Add(cmbBillboards);
-        groupBoxSceneControls.Controls.Add(btnApplyBillboard);
-        groupBoxSceneControls.Location = new Point(482, 13);
-        groupBoxSceneControls.Name = "groupBoxSceneControls";
-        groupBoxSceneControls.Size = new Size(416, 112);
-        groupBoxSceneControls.TabIndex = 10;
-        groupBoxSceneControls.TabStop = false;
-        groupBoxSceneControls.Text = "OBS Scene Controls";
-        //
+        // 
         // btnDefaultScene
-        //
-        btnDefaultScene.Location = new Point(12, 22);
+        // 
+        btnDefaultScene.Location = new Point(7, 124);
         btnDefaultScene.Name = "btnDefaultScene";
         btnDefaultScene.Size = new Size(120, 30);
         btnDefaultScene.TabIndex = 11;
         btnDefaultScene.Text = "Default Scene";
         btnDefaultScene.Click += btnDefaultScene_Click;
-        //
+        // 
         // btnNowPlayingVisible
-        //
-        btnNowPlayingVisible.Location = new Point(138, 22);
+        // 
+        btnNowPlayingVisible.Location = new Point(133, 124);
         btnNowPlayingVisible.Name = "btnNowPlayingVisible";
         btnNowPlayingVisible.Size = new Size(125, 30);
         btnNowPlayingVisible.TabIndex = 12;
         btnNowPlayingVisible.Text = "Now Playing Visible";
         btnNowPlayingVisible.Click += btnNowPlayingVisible_Click;
-        //
+        // 
         // btnNowPlayingHidden
-        //
-        btnNowPlayingHidden.Location = new Point(269, 22);
+        // 
+        btnNowPlayingHidden.Location = new Point(264, 124);
         btnNowPlayingHidden.Name = "btnNowPlayingHidden";
         btnNowPlayingHidden.Size = new Size(135, 30);
         btnNowPlayingHidden.TabIndex = 13;
         btnNowPlayingHidden.Text = "Now Playing Hidden";
         btnNowPlayingHidden.Click += btnNowPlayingHidden_Click;
-        //
+        // 
         // cmbBillboards
-        //
+        // 
         cmbBillboards.DropDownStyle = ComboBoxStyle.DropDownList;
-        cmbBillboards.Location = new Point(12, 68);
+        cmbBillboards.Location = new Point(7, 170);
         cmbBillboards.Name = "cmbBillboards";
         cmbBillboards.Size = new Size(251, 23);
         cmbBillboards.TabIndex = 14;
-        //
+        // 
         // btnApplyBillboard
-        //
-        btnApplyBillboard.Location = new Point(269, 66);
+        // 
+        btnApplyBillboard.Location = new Point(264, 168);
         btnApplyBillboard.Name = "btnApplyBillboard";
         btnApplyBillboard.Size = new Size(135, 30);
         btnApplyBillboard.TabIndex = 15;
         btnApplyBillboard.Text = "Show Billboard";
         btnApplyBillboard.Click += btnApplyBillboard_Click;
+        // 
+        // groupBoxSceneControls
+        // 
+        groupBoxSceneControls.Controls.Add(btnDefaultScene);
+        groupBoxSceneControls.Controls.Add(btnNowPlayingVisible);
+        groupBoxSceneControls.Controls.Add(btnNowPlayingHidden);
+        groupBoxSceneControls.Controls.Add(btnSwitchScene);
+        groupBoxSceneControls.Controls.Add(cmbScenes);
+        groupBoxSceneControls.Controls.Add(cmbBillboards);
+        groupBoxSceneControls.Controls.Add(btnApplyBillboard);
+        groupBoxSceneControls.Location = new Point(482, 13);
+        groupBoxSceneControls.Name = "groupBoxSceneControls";
+        groupBoxSceneControls.Size = new Size(416, 204);
+        groupBoxSceneControls.TabIndex = 10;
+        groupBoxSceneControls.TabStop = false;
+        groupBoxSceneControls.Text = "OBS Scene Controls";
         // 
         // ObsStatusTimer
         // 
@@ -250,10 +253,8 @@ partial class Form1
         AutoScaleMode = AutoScaleMode.Font;
         ClientSize = new Size(933, 889);
         Controls.Add(groupBoxEditor);
-        Controls.Add(contentPanel);
+        Controls.Add(TrackList);
         Controls.Add(lblObsStatus);
-        Controls.Add(cmbScenes);
-        Controls.Add(btnSwitchScene);
         Controls.Add(lblMicStatus);
         Controls.Add(chkMicEvents);
         Controls.Add(groupBoxSceneControls);
@@ -262,11 +263,12 @@ partial class Form1
         Text = "ObsAssistant";
         groupBoxEditor.ResumeLayout(false);
         groupBoxEditor.PerformLayout();
+        groupBoxSceneControls.ResumeLayout(false);
         ResumeLayout(false);
         PerformLayout();
     }
 
-    private System.Windows.Forms.FlowLayoutPanel contentPanel;
+    private System.Windows.Forms.FlowLayoutPanel TrackList;
     private System.Windows.Forms.Button btnAddContent;
     private System.Windows.Forms.Button btnSave;
     private System.Windows.Forms.Label lblTitle;
