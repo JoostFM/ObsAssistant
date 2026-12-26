@@ -92,6 +92,16 @@ public class MicServiceTests
     }
 
     [Fact]
+    public async Task MicService_ShouldSwitchToDefaultScene_OnLedOffEvent()
+    {
+        var service = new MicService(_obsService, Options.Create(_config), _logger);
+
+        await service.ProcessMicEventAsync("LED1_OFF");
+
+        await _obsService.Received(1).SwitchSceneAsync(_config.Obs.DefaultScene!);
+    }
+
+    [Fact]
     public async Task MicService_ShouldApplyLatestOffState_AtSuppressionExpiration()
     {
         _config.Microphone.EventSuppressionMs = 50;

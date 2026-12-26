@@ -41,19 +41,26 @@ static class Program
         var log = host.Services.GetRequiredService<ILoggerFactory>()
             .CreateLogger("ObsAssistant.Wif.Program");
 
-        await host.StartAsync();
-
         try
         {
+            using var startupCts = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+            await host.StartAsync(startupCts.Token);
+
             Application.Run(host.Services.GetRequiredService<Form1>());
             log.LogInformation("ObsAssistant finished");
-            host.StopAsync().GetAwaiter().GetResult();
+
+            using var shutdownCts = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+            await host.StopAsync(shutdownCts.Token);
+        }
+        catch (OperationCanceledException ex)
+        {
+            log.LogError(ex, "Application startup or shutdown timed out");
+            MessageBox.Show("Application startup or shutdown timed out. Check the application log for details.");
         }
         catch (Exception ex)
         {
-            var message = $"Application exception: {ex.Message} ";
-            log.LogError(ex, "{Message}", message);
-            MessageBox.Show(message);
+            log.LogError(ex, "Unhandled application exception");
+            MessageBox.Show($"Application exception: {ex.Message}");
         }
     }
     

@@ -17,6 +17,9 @@ public partial class Form1 : Form
     private readonly AppConfiguration? _configuration;
     private bool _sceneActionInProgress;
     private bool _initializingMicControl;
+    private readonly SemaphoreSlim _shutdownSemaphore = new(1, 1);
+    private Task? _shutdownTask;
+    private bool _shutdownCompleted;
     private Label lblLastPublished;
     private ContentItem? _selectedContentItem;
 
@@ -404,21 +407,90 @@ public partial class Form1 : Form
 
     private async void Form1_FormClosing(object? sender, FormClosingEventArgs e)
     {
+        if (_shutdownCompleted)
+        {
+            return;
+        }
+
+        e.Cancel = true;
+
+        await ShutdownAsync();
+
+        if (!IsDisposed)
+        {
+            Close();
+        }
+    }
+
+    private async Task ShutdownAsync()
+    {
+        await _shutdownSemaphore.WaitAsync();
         try
         {
-            if (_micService is not null)
+            if (_shutdownCompleted)
+            {
+                return;
+            }
+
+            _shutdownTask ??= PerformShutdownAsync();
+            await _shutdownTask;
+            _shutdownCompleted = true;
+        }
+        finally
+        {
+            _shutdownSemaphore.Release();
+        }
+    }
+
+    private async Task PerformShutdownAsync()
+    {
+        ObsStatusTimer.Stop();
+        var failures = new List<(string Operation, Exception Exception)>();
+
+        if (_micService is not null)
+        {
+            try
             {
                 await _micService.StopAsync();
             }
+            catch (Exception ex)
+            {
+                failures.Add(("microphone listener shutdown", ex));
+                _logger.LogError(ex, "Failed to stop the microphone listener during shutdown");
+            }
+        }
 
-            if (_contentRepository is not null)
+        if (_contentRepository is not null)
+        {
+            try
             {
                 await _contentRepository.SaveItemsAsync(_contentItems);
             }
+            catch (Exception ex)
+            {
+                failures.Add(("content save", ex));
+                _logger.LogError(ex, "Failed to save content during shutdown");
+            }
         }
-        catch (Exception ex)
+
+        if (_obsService is not null)
         {
-            _logger.LogError(ex, "Failed to shut down the application cleanly");
+            try
+            {
+                await _obsService.DisconnectAsync();
+            }
+            catch (Exception ex)
+            {
+                failures.Add(("OBS disconnect", ex));
+                _logger.LogError(ex, "Failed to disconnect from OBS during shutdown");
+            }
+        }
+
+        if (failures.Count > 0)
+        {
+            var operations = string.Join(", ", failures.Select(failure => failure.Operation));
+            var message = $"Shutdown completed with errors: {operations}. Check the application log for details.";
+            MessageBox.Show(this, message, "Shutdown failed", MessageBoxButtons.OK, MessageBoxIcon.Warning);
         }
     }
 }
