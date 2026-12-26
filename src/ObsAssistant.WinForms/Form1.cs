@@ -11,19 +11,29 @@ namespace ObsAssistant.WinForms;
 
 public partial class Form1 : Form
 {
-    private readonly IObsService? _obsService;
+    private List<ContentItem> _contentItems = new();
     private readonly IMicService? _micService;
     private readonly IContentRepository? _contentRepository;
     private readonly IPublicationService? _publicationService;
     private readonly AppConfiguration? _config;
-    private List<ContentItem> _contentItems = new();
+    private readonly IObsService? _obsService;
+    private Label lblLastPublished;
     private ContentItem? _selectedContentItem;
+
 
 
 
     public Form1()
     {
         InitializeComponent();
+        lblLastPublished = new Label
+        {
+            Text = "Last Published: None",
+            Location = new System.Drawing.Point(12, 140),
+            AutoSize = true,
+            ForeColor = System.Drawing.Color.Gray
+        };
+        this.Controls.Add(lblLastPublished);
         this.Load += Form1_Load;
         this.FormClosing += Form1_FormClosing;
     }
@@ -66,7 +76,12 @@ public partial class Form1 : Form
                     return;
                 }
 
+                lblObsStatus.Text = "● Connected";
+                lblObsStatus.ForeColor = Color.LimeGreen;
+
                 await LoadScenes();
+
+                ObsStatusTimer.Start();
 
                 if (_micService != null)
                 {
@@ -78,6 +93,7 @@ public partial class Form1 : Form
                 MessageBox.Show($"Error connecting to OBS: {ex.Message}");
             }
         }
+
     }
 
 
@@ -143,7 +159,11 @@ public partial class Form1 : Form
         {
             await _publicationService.PublishAsync(item);
             MessageBox.Show($"Published {item.Type} successfully.");
-
+            if (lblLastPublished != null)
+            {
+                lblLastPublished.Text = $"Last Published: {item.Title} ({item.Type})";
+                lblLastPublished.ForeColor = Color.LimeGreen;
+            }
         }
         catch (Exception ex)
         {
@@ -181,9 +201,17 @@ public partial class Form1 : Form
 
     private async void Form1_FormClosing(object? sender, FormClosingEventArgs e)
     {
-        if (_contentRepository != null)
+        try
         {
-            await _contentRepository.SaveItemsAsync(_contentItems);
+            if (_contentRepository != null)
+            {
+                await _contentRepository.SaveItemsAsync(_contentItems);
+            }
+        }
+        catch (Exception ex)
+        {
+            // Log error - or handle as needed for application exit
+            Console.WriteLine($"Error during FormClosing: {ex.Message}");
         }
     }
 }

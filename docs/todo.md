@@ -9,3 +9,4 @@
 3. Integrate Microphone Event Handling:
    - Implement the UDP listener to receive microphone state changes.
    - Build the state-machine logic for microphone-triggered scene switching, including the immediate switch and the required suppression window (default 2000ms) to prevent rapid "fluttering" of scenes.
+
